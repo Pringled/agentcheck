@@ -14,6 +14,13 @@ import (
 	"github.com/Pringled/agentguard/internal/scanners"
 )
 
+// BuildInfo holds version metadata injected at build time via ldflags.
+type BuildInfo struct {
+	Version string
+	Commit  string
+	Date    string
+}
+
 type scanFlags struct {
 	jsonOutput bool
 	markdown   bool
@@ -22,7 +29,7 @@ type scanFlags struct {
 }
 
 // NewRootCmd returns the root cobra command for agentguard.
-func NewRootCmd() *cobra.Command {
+func NewRootCmd(info BuildInfo) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "agentguard",
 		Short: "Know your blast radius before running an AI agent",
@@ -36,7 +43,18 @@ Quick start: agentguard scan`,
 		},
 	}
 	root.AddCommand(newScanCmd())
+	root.AddCommand(newVersionCmd(info))
 	return root
+}
+
+func newVersionCmd(info BuildInfo) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print version information",
+		Run: func(cmd *cobra.Command, args []string) {
+			fmt.Printf("agentguard %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
+		},
+	}
 }
 
 func newScanCmd() *cobra.Command {

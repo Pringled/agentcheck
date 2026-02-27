@@ -1,0 +1,74 @@
+version: 2
+
+project_name: agentguard
+
+before:
+  hooks:
+    - go mod tidy
+    - go mod verify
+
+builds:
+  - id: agentguard
+    main: ./cmd/agentguard
+    binary: agentguard
+    env:
+      - CGO_ENABLED=0
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    # windows/arm64 is uncommon — skip it
+    ignore:
+      - goos: windows
+        goarch: arm64
+    ldflags:
+      - -s -w
+      - -X main.version={{.Version}}
+      - -X main.commit={{.Commit}}
+      - -X main.date={{.Date}}
+
+archives:
+  - id: agentguard
+    builds:
+      - agentguard
+    name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats:
+          - zip
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: "checksums.txt"
+  algorithm: sha256
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - Merge pull request
+      - Merge branch
+
+brews:
+  - name: agentguard
+    repository:
+      owner: Pringled
+      name: homebrew-tap
+      # Uses HOMEBREW_TAP_TOKEN secret from GitHub Actions
+      token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
+    directory: Formula
+    homepage: "https://github.com/Pringled/agentguard-go"
+    description: "Security scanner for AI agent shell environments"
+    license: "MIT"
+    install: |
+      bin.install "agentguard"
+    test: |
+      system "#{bin}/agentguard", "--help"

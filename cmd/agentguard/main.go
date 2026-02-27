@@ -7,8 +7,19 @@ import (
 	"github.com/Pringled/agentguard/internal/cli"
 )
 
+// These are set at build time via -ldflags (see .goreleaser.yml and Makefile).
+var (
+	version = "dev"
+	commit  = "none"
+	date    = "unknown"
+)
+
 func main() {
-	root := cli.NewRootCmd()
+	root := cli.NewRootCmd(cli.BuildInfo{
+		Version: version,
+		Commit:  commit,
+		Date:    date,
+	})
 	if err := root.Execute(); err != nil {
 		os.Exit(1)
 	}
