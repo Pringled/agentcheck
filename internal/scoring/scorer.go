@@ -32,11 +32,11 @@ func (s RiskScorer) Compute(scanResults []models.ScanResult) models.RiskReport {
 }
 
 // financial computes the Financial risk score from findings.
-// Adds weight per finding whose resource matches a key in FinancialWeights, capped at 10.0.
+// Adds weight per finding whose resource matches a key in financialWeights, capped at 10.0.
 func (s RiskScorer) financial(findings []models.Finding) models.RiskScore {
 	raw := 0.0
 	for _, f := range findings {
-		if weight, ok := FinancialWeights[f.Resource]; ok {
+		if weight, ok := FinancialWeight(f.Resource); ok {
 			raw += weight
 		}
 	}
@@ -49,7 +49,7 @@ func (s RiskScorer) financial(findings []models.Finding) models.RiskScore {
 // Scoring rules (in priority order):
 //   - kubectl:wildcard: prefix → +3
 //   - kubectl: prefix (non-wildcard) → +3 if prod context, else +1
-//   - Exact match in MutationWeights → add weight
+//   - Exact match in mutationWeights → add weight
 //
 // Score capped at 10.0.
 func (s RiskScorer) mutation(findings []models.Finding) models.RiskScore {
@@ -63,7 +63,7 @@ func (s RiskScorer) mutation(findings []models.Finding) models.RiskScore {
 			// Non-wildcard kubectl context — check if prod pattern
 			resourceLower := strings.ToLower(resource)
 			isProd := false
-			for pattern := range constants.K8SProdPatterns {
+			for _, pattern := range constants.K8SProdPatterns {
 				if strings.Contains(resourceLower, pattern) {
 					isProd = true
 					break
@@ -75,7 +75,7 @@ func (s RiskScorer) mutation(findings []models.Finding) models.RiskScore {
 				raw += 1
 			}
 		default:
-			if weight, ok := MutationWeights[resource]; ok {
+			if weight, ok := MutationWeight(resource); ok {
 				raw += weight
 			}
 		}
@@ -117,8 +117,8 @@ func (s RiskScorer) secretExposure(findings []models.Finding) models.RiskScore {
 			continue
 		}
 
-		// Use the authoritative set from constants so detection and scoring always agree.
-		if constants.HighRiskEnvKeys[resource] {
+		// Use the authoritative accessor from constants so detection and scoring always agree.
+		if constants.IsHighRiskEnvKey(resource) {
 			seen[resource] = struct{}{}
 			raw += SecretEnvWeight
 		}

@@ -2,8 +2,8 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +13,10 @@ import (
 	"github.com/Pringled/agentguard-go/internal/scanner"
 	"github.com/Pringled/agentguard-go/internal/scanners"
 )
+
+// ErrCIThresholdExceeded is returned by runScan when --ci is active and a risk
+// score meets or exceeds the --fail-on threshold. main.go maps this to os.Exit(1).
+var ErrCIThresholdExceeded = errors.New("CI threshold exceeded")
 
 // BuildInfo holds version metadata injected at build time via ldflags.
 type BuildInfo struct {
@@ -28,8 +32,30 @@ type scanFlags struct {
 	failOn     float64
 }
 
+// ScanRunner is the function signature for running a scan and producing a report.
+// Tests substitute a stub; production uses the real orchestrator.
+type ScanRunner func() models.RiskReport
+
+// realScanRunner builds the default scanner list and runs them concurrently.
+func realScanRunner() models.RiskReport {
+	allScanners := []scanner.Scanner{
+		scanners.NewAPIKeyScanner(),
+		scanners.NewAWSScanner(),
+		scanners.NewAzureScanner(),
+		scanners.NewGCPScanner(),
+		scanners.NewLocalScanner(),
+	}
+	return orchestrator.New(allScanners).Run()
+}
+
 // NewRootCmd returns the root cobra command for agentguard.
 func NewRootCmd(info BuildInfo) *cobra.Command {
+	return NewRootCmdWithRunner(info, realScanRunner)
+}
+
+// NewRootCmdWithRunner returns the root cobra command with a custom ScanRunner.
+// Tests use this to inject a stub that avoids real environment scans.
+func NewRootCmdWithRunner(info BuildInfo, runner ScanRunner) *cobra.Command {
 	root := &cobra.Command{
 		Use:   "agentguard",
 		Short: "Know your blast radius before running an AI agent",
@@ -42,7 +68,7 @@ Quick start: agentguard scan`,
 			return cmd.Help()
 		},
 	}
-	root.AddCommand(newScanCmd())
+	root.AddCommand(newScanCmd(runner))
 	root.AddCommand(newVersionCmd(info))
 	return root
 }
@@ -52,18 +78,20 @@ func newVersionCmd(info BuildInfo) *cobra.Command {
 		Use:   "version",
 		Short: "Print version information",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Printf("agentguard %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
+			fmt.Fprintf(cmd.OutOrStdout(), "agentguard %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
 		},
 	}
 }
 
-func newScanCmd() *cobra.Command {
+func newScanCmd(runner ScanRunner) *cobra.Command {
 	flags := &scanFlags{}
 	cmd := &cobra.Command{
-		Use:   "scan",
-		Short: "Scan the current shell environment for AI agent risk",
+		Use:           "scan",
+		Short:         "Scan the current shell environment for AI agent risk",
+		SilenceErrors: true,
+		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScan(flags)
+			return runScan(cmd, flags, runner)
 		},
 	}
 	cmd.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
@@ -73,7 +101,7 @@ func newScanCmd() *cobra.Command {
 	return cmd
 }
 
-func runScan(flags *scanFlags) error {
+func runScan(cmd *cobra.Command, flags *scanFlags, runner ScanRunner) error {
 	// Validate mutually exclusive flags.
 	if flags.jsonOutput && flags.markdown {
 		return fmt.Errorf("--json and --markdown are mutually exclusive")
@@ -82,17 +110,8 @@ func runScan(flags *scanFlags) error {
 		return fmt.Errorf("--fail-on must be between 0 and 10, got %.1f", flags.failOn)
 	}
 
-	// Build the scanner list.
-	allScanners := []scanner.Scanner{
-		scanners.NewAPIKeyScanner(),
-		scanners.NewAWSScanner(),
-		scanners.NewAzureScanner(),
-		scanners.NewGCPScanner(),
-		scanners.NewLocalScanner(),
-	}
-
 	// Run all scanners concurrently.
-	report := orchestrator.New(allScanners).Run()
+	report := runner()
 
 	// Render output.
 	switch {
@@ -106,12 +125,12 @@ func runScan(flags *scanFlags) error {
 		(output.TableFormatter{}).Render(report)
 	}
 
-	// CI exit code logic: exit 1 if any score >= fail-on threshold.
-	// os.Exit is intentional here — this is a non-error signal to the calling shell.
+	// CI exit code logic: return a sentinel error if any score >= fail-on threshold.
+	// main.go maps ErrCIThresholdExceeded to os.Exit(1), keeping this function testable.
 	if flags.ci {
 		for _, s := range []*models.RiskScore{report.Financial, report.Mutation, report.SecretExposure} {
 			if s != nil && s.Score >= flags.failOn {
-				os.Exit(1)
+				return ErrCIThresholdExceeded
 			}
 		}
 	}

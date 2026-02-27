@@ -192,7 +192,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	// Prod pattern check
 	isProd := false
 	ctxLower := strings.ToLower(ctxName)
-	for pattern := range constants.K8SProdPatterns {
+	for _, pattern := range constants.K8SProdPatterns {
 		if strings.Contains(ctxLower, pattern) {
 			isProd = true
 			break

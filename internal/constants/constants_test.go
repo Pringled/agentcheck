@@ -18,12 +18,12 @@ func TestSentinelCodes(t *testing.T) {
 func TestK8SProdPatterns(t *testing.T) {
 	required := []string{"prod", "production", "prd", "live"}
 	for _, p := range required {
-		if _, ok := constants.K8SProdPatterns[p]; !ok {
+		if !constants.IsK8SProdPattern(p) {
 			t.Errorf("K8SProdPatterns missing required pattern %q", p)
 		}
 	}
-	if len(constants.K8SProdPatterns) != 4 {
-		t.Errorf("K8SProdPatterns should have exactly 4 entries, got %d", len(constants.K8SProdPatterns))
+	if got := len(constants.K8SProdPatterns); got != 4 {
+		t.Errorf("K8SProdPatterns should have exactly 4 entries, got %d", got)
 	}
 }
 
@@ -52,22 +52,22 @@ func TestHighRiskEnvKeysContainsExpected(t *testing.T) {
 		"DATABASE_URL", "MONGODB_URI", "REDIS_URL",
 	}
 	for _, key := range expected {
-		if _, ok := constants.HighRiskEnvKeys[key]; !ok {
-			t.Errorf("HighRiskEnvKeys missing expected key %q", key)
+		if !constants.IsHighRiskEnvKey(key) {
+			t.Errorf("IsHighRiskEnvKey(%q) = false; want true", key)
 		}
 	}
 }
 
 func TestHighRiskEnvKeysCount(t *testing.T) {
 	// Must match the Python source exactly
-	if len(constants.HighRiskEnvKeys) != 45 {
-		t.Errorf("HighRiskEnvKeys should have exactly 45 entries, got %d", len(constants.HighRiskEnvKeys))
+	if got := constants.HighRiskEnvKeyCount(); got != 45 {
+		t.Errorf("HighRiskEnvKeyCount() = %d; want 45", got)
 	}
 }
 
 func TestHighRiskEnvKeysNoSecretValues(t *testing.T) {
 	// All entries must be KEY NAMES (uppercase, underscore-separated), never values
-	for key := range constants.HighRiskEnvKeys {
+	for _, key := range constants.HighRiskEnvKeys {
 		if len(key) == 0 {
 			t.Error("HighRiskEnvKeys contains an empty string")
 		}

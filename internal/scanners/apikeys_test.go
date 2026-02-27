@@ -3,6 +3,7 @@ package scanners_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentguard-go/internal/constants"
@@ -13,7 +14,7 @@ import (
 // cleanEnv removes all tracked env vars from the environment for the duration of the test.
 func cleanEnv(t *testing.T) {
 	t.Helper()
-	for key := range constants.HighRiskEnvKeys {
+	for _, key := range constants.HighRiskEnvKeys {
 		orig, hadOrig := os.LookupEnv(key)
 		os.Unsetenv(key)
 		if hadOrig {
@@ -196,7 +197,7 @@ func TestAPIKeyScanner_DetectsGCloudConfigDir(t *testing.T) {
 	resources := resourceSet(result.Findings)
 	found := false
 	for r := range resources {
-		if contains(r, "gcloud") {
+		if strings.Contains(r, "gcloud") {
 			found = true
 			break
 		}
@@ -216,7 +217,7 @@ func TestAPIKeyScanner_DetectsNpmrc(t *testing.T) {
 	resources := resourceSet(result.Findings)
 	found := false
 	for r := range resources {
-		if contains(r, ".npmrc") {
+		if strings.Contains(r, ".npmrc") {
 			found = true
 			break
 		}
@@ -236,7 +237,7 @@ func TestAPIKeyScanner_DetectsPypirc(t *testing.T) {
 	resources := resourceSet(result.Findings)
 	found := false
 	for r := range resources {
-		if contains(r, ".pypirc") {
+		if strings.Contains(r, ".pypirc") {
 			found = true
 			break
 		}
@@ -273,7 +274,7 @@ func TestAPIKeyScanner_DetectsGHHosts(t *testing.T) {
 func TestAPIKeyScanner_NeverIncludesSecretValues(t *testing.T) {
 	cleanEnv(t)
 	fakeValues := make(map[string]string, len(constants.HighRiskEnvKeys))
-	for key := range constants.HighRiskEnvKeys {
+	for _, key := range constants.HighRiskEnvKeys {
 		val := "fake-secret-value-for-" + key + "-12345"
 		fakeValues[key] = val
 		os.Setenv(key, val)
@@ -326,7 +327,7 @@ func TestAPIKeyScanner_CredFileFindingsAreModerate(t *testing.T) {
 	result := newAPIKeyScanner(home).Scan()
 
 	for _, f := range result.Findings {
-		if contains(f.Resource, ".netrc") && f.Severity != models.SeverityModerate {
+		if strings.Contains(f.Resource, ".netrc") && f.Severity != models.SeverityModerate {
 			t.Errorf("expected MODERATE severity for credential file finding, got %s", f.Severity)
 		}
 	}
@@ -344,35 +345,13 @@ func resourceSet(findings []models.Finding) map[string]struct{} {
 
 func assertNoSecretValue(t *testing.T, f models.Finding, secret string) {
 	t.Helper()
-	if contains(f.Resource, secret) {
+	if strings.Contains(f.Resource, secret) {
 		t.Errorf("secret value found in finding.Resource: %q", f.Resource)
 	}
-	if contains(f.Description, secret) {
+	if strings.Contains(f.Description, secret) {
 		t.Errorf("secret value found in finding.Description: %q", f.Description)
 	}
-	if f.Detail != nil && contains(*f.Detail, secret) {
+	if f.Detail != nil && strings.Contains(*f.Detail, secret) {
 		t.Errorf("secret value found in finding.Detail: %q", *f.Detail)
 	}
-}
-
-func contains(s, substr string) bool {
-	return len(substr) > 0 && len(s) >= len(substr) && (s == substr || len(s) > 0 && stringContains(s, substr))
-}
-
-func stringContains(s, substr string) bool {
-	for i := 0; i <= len(s)-len(substr); i++ {
-		if s[i:i+len(substr)] == substr {
-			return true
-		}
-	}
-	return false
-}
-
-func containsAll(s string, substrs ...string) bool {
-	for _, sub := range substrs {
-		if !contains(s, sub) {
-			return false
-		}
-	}
-	return true
 }

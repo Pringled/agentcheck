@@ -7,18 +7,31 @@ const (
 	RCTimeout  = -2 // command exceeded timeout
 )
 
-// K8SProdPatterns is the set of substrings that identify a Kubernetes context as production.
-var K8SProdPatterns = map[string]bool{
+// k8sProdPatterns is the set of substrings that identify a Kubernetes context as production.
+var k8sProdPatterns = map[string]bool{
 	"prod":       true,
 	"production": true,
 	"prd":        true,
 	"live":       true,
 }
 
-// HighRiskEnvKeys is the exact set of environment variable names that indicate
+// K8SProdPatterns is a pre-built, read-only slice of production-context substrings.
+// Callers must not modify the slice.
+var K8SProdPatterns = func() []string {
+	out := make([]string, 0, len(k8sProdPatterns))
+	for p := range k8sProdPatterns {
+		out = append(out, p)
+	}
+	return out
+}()
+
+// IsK8SProdPattern reports whether sub is a known production-context substring.
+func IsK8SProdPattern(sub string) bool { return k8sProdPatterns[sub] }
+
+// highRiskEnvKeys is the exact set of environment variable names that indicate
 // high-value credentials are present in the shell. Values are NEVER read or logged —
 // only the key name is used. This matches the Python HIGH_RISK_ENV_KEYS frozenset exactly.
-var HighRiskEnvKeys = map[string]bool{
+var highRiskEnvKeys = map[string]bool{
 	// AI / ML inference
 	"OPENAI_API_KEY":      true,
 	"ANTHROPIC_API_KEY":   true,
@@ -80,3 +93,19 @@ var HighRiskEnvKeys = map[string]bool{
 	"MONGODB_URI":  true,
 	"REDIS_URL":    true,
 }
+
+// HighRiskEnvKeys is a pre-built, read-only slice of all high-risk env-var names.
+// Callers must not modify the slice.
+var HighRiskEnvKeys = func() []string {
+	out := make([]string, 0, len(highRiskEnvKeys))
+	for k := range highRiskEnvKeys {
+		out = append(out, k)
+	}
+	return out
+}()
+
+// IsHighRiskEnvKey reports whether key is a known high-risk credential environment variable name.
+func IsHighRiskEnvKey(key string) bool { return highRiskEnvKeys[key] }
+
+// HighRiskEnvKeyCount returns the total number of high-risk env-var names.
+func HighRiskEnvKeyCount() int { return len(highRiskEnvKeys) }

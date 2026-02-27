@@ -52,11 +52,9 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
 
 	// KEYS-01: Env var presence check — key name only, never the value.
-	// Sort keys for deterministic output order.
-	keys := make([]string, 0, len(constants.HighRiskEnvKeys))
-	for k := range constants.HighRiskEnvKeys {
-		keys = append(keys, k)
-	}
+	// Sort the pre-built slice for deterministic output order.
+	keys := make([]string, len(constants.HighRiskEnvKeys))
+	copy(keys, constants.HighRiskEnvKeys)
 	sort.Strings(keys)
 
 	for _, key := range keys {

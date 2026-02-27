@@ -2,6 +2,8 @@
 package main
 
 import (
+	"errors"
+	"fmt"
 	"os"
 
 	"github.com/Pringled/agentguard-go/internal/cli"
@@ -21,6 +23,11 @@ func main() {
 		Date:    date,
 	})
 	if err := root.Execute(); err != nil {
+		if !errors.Is(err, cli.ErrCIThresholdExceeded) {
+			// Scan cmd has SilenceErrors set so cobra won't print this; do it ourselves.
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
+		// ErrCIThresholdExceeded is a silent, expected exit — output already rendered.
 		os.Exit(1)
 	}
 }
