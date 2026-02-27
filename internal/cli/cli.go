@@ -4,6 +4,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 
 	"github.com/spf13/cobra"
 
@@ -91,7 +92,7 @@ func newScanCmd(runner ScanRunner) *cobra.Command {
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScan(cmd, flags, runner)
+			return runScan(flags, runner, cmd.OutOrStdout())
 		},
 	}
 	cmd.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
@@ -101,7 +102,7 @@ func newScanCmd(runner ScanRunner) *cobra.Command {
 	return cmd
 }
 
-func runScan(cmd *cobra.Command, flags *scanFlags, runner ScanRunner) error {
+func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {
 	// Validate mutually exclusive flags.
 	if flags.jsonOutput && flags.markdown {
 		return fmt.Errorf("--json and --markdown are mutually exclusive")
@@ -116,13 +117,13 @@ func runScan(cmd *cobra.Command, flags *scanFlags, runner ScanRunner) error {
 	// Render output.
 	switch {
 	case flags.jsonOutput:
-		if err := (output.JSONFormatter{}).Render(report); err != nil {
+		if err := (output.JSONFormatter{Out: out}).Render(report); err != nil {
 			return fmt.Errorf("error writing JSON: %w", err)
 		}
 	case flags.markdown:
-		(output.MarkdownFormatter{}).Render(report)
+		(output.MarkdownFormatter{Out: out}).Render(report)
 	default:
-		(output.TableFormatter{}).Render(report)
+		(output.TableFormatter{Out: out}).Render(report)
 	}
 
 	// CI exit code logic: return a sentinel error if any score >= fail-on threshold.
