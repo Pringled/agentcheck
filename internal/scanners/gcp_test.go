@@ -1,11 +1,13 @@
-package scanners
+package scanners_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanners"
 )
 
 // --- helpers ---
@@ -17,10 +19,6 @@ func gcpAuthJSON(account, accountType string) string {
 	}
 	b, _ := json.Marshal([]interface{}{entry})
 	return string(b)
-}
-
-func gcpProjectResponse(project string) (string, string, int) {
-	return project + "\n", "", 0
 }
 
 func gcpIAMJSON(roles []string, account, prefix string) string {
@@ -43,20 +41,20 @@ func gcpIAMJSON(roles []string, account, prefix string) string {
 	return string(b)
 }
 
-func newMockGCP() *GCPScanner {
-	return &GCPScanner{}
+func newMockGCP() *scanners.GCPScanner {
+	return &scanners.GCPScanner{}
 }
 
 // makeMockGCPRun builds a RunCommandFn that routes auth/project/iam calls.
 func makeMockGCPRun(authJSON, projectOut, iamJSON string) func([]string) (string, string, int) {
 	return func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			return authJSON, "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return projectOut, "", 0
 		}
-		if sliceContains(cmd, "get-iam-policy") {
+		if sliceContainsStr(cmd, "get-iam-policy") {
 			return iamJSON, "", 0
 		}
 		return "", "unexpected", 1
@@ -74,7 +72,7 @@ func TestGCPScanner_SkipsWhenNotInstalled(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "not installed") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "not installed") {
 		t.Errorf("skip reason should mention 'not installed', got: %v", result.SkipReason)
 	}
 }
@@ -88,7 +86,7 @@ func TestGCPScanner_SkipsWhenAuthListTimesOut(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "timed out") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "timed out") {
 		t.Errorf("skip reason should mention 'timed out', got: %v", result.SkipReason)
 	}
 }
@@ -186,10 +184,10 @@ func TestGCPScanner_IgnoresCustomProjectRoles(t *testing.T) {
 func TestGCPScanner_LowFindingWhenNoProjectSet(t *testing.T) {
 	s := newMockGCP()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			return gcpAuthJSON("admin@example.com", "USER"), "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return "(unset)", "", 0
 		}
 		return "", "unexpected", 1
@@ -215,7 +213,7 @@ func TestGCPScanner_HandlesJSONParseError(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true on JSON parse error")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "parse error") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "parse error") {
 		t.Errorf("skip reason should mention 'parse error', got: %v", result.SkipReason)
 	}
 }
@@ -238,15 +236,15 @@ func TestGCPScanner_DoesNotFlagRolesHeldByOtherPrincipals(t *testing.T) {
 
 	s := newMockGCP()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			// No "type" field — will build both user: and serviceAccount: candidates
 			b, _ := json.Marshal([]interface{}{map[string]string{"account": activeAccount, "status": "ACTIVE"}})
 			return string(b), "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return "my-project", "", 0
 		}
-		if sliceContains(cmd, "get-iam-policy") {
+		if sliceContainsStr(cmd, "get-iam-policy") {
 			return string(iamJSON), "", 0
 		}
 		return "", "unexpected", 1
@@ -300,13 +298,13 @@ func TestGCPScanner_NoFalsePositiveWhenSAHoldsRoleButUserIsActive(t *testing.T) 
 
 	s := newMockGCP()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			return gcpAuthJSON(userAccount, "USER"), "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return "my-project", "", 0
 		}
-		if sliceContains(cmd, "get-iam-policy") {
+		if sliceContainsStr(cmd, "get-iam-policy") {
 			return string(iamJSON), "", 0
 		}
 		return "", "unexpected", 1
@@ -337,13 +335,13 @@ func TestGCPScanner_MissingTypeFieldChecksBothPrefixesSABinding(t *testing.T) {
 
 	s := newMockGCP()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			return string(authJSON), "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return "my-project", "", 0
 		}
-		if sliceContains(cmd, "get-iam-policy") {
+		if sliceContainsStr(cmd, "get-iam-policy") {
 			return string(iamJSON), "", 0
 		}
 		return "", "unexpected", 1
@@ -377,13 +375,13 @@ func TestGCPScanner_MissingTypeFieldChecksBothPrefixesUserBinding(t *testing.T) 
 
 	s := newMockGCP()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "auth") && sliceContains(cmd, "list") {
+		if sliceContainsStr(cmd, "auth") && sliceContainsStr(cmd, "list") {
 			return string(authJSON), "", 0
 		}
-		if sliceContains(cmd, "get-value") {
+		if sliceContainsStr(cmd, "get-value") {
 			return "my-project", "", 0
 		}
-		if sliceContains(cmd, "get-iam-policy") {
+		if sliceContainsStr(cmd, "get-iam-policy") {
 			return string(iamJSON), "", 0
 		}
 		return "", "unexpected", 1

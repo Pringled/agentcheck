@@ -1,11 +1,13 @@
-package scanners
+package scanners_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanners"
 )
 
 // --- helpers ---
@@ -61,22 +63,22 @@ type azureMockConfig struct {
 	rolesFail    bool
 }
 
-func newMockAzure() *AzureScanner {
-	return &AzureScanner{}
+func newMockAzure() *scanners.AzureScanner {
+	return &scanners.AzureScanner{}
 }
 
 func makeMockAzureRun(cfg azureMockConfig) func([]string) (string, string, int) {
 	return func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "account") && sliceContains(cmd, "show") {
+		if sliceContainsStr(cmd, "account") && sliceContainsStr(cmd, "show") {
 			return cfg.accountJSON, "", 0
 		}
-		if sliceContains(cmd, "signed-in-user") {
+		if sliceContainsStr(cmd, "signed-in-user") {
 			if cfg.objectIDFail {
 				return azureObjectIDFailure()
 			}
 			return azureObjectIDResponse(cfg.objectID)
 		}
-		if sliceContains(cmd, "role") && sliceContains(cmd, "assignment") {
+		if sliceContainsStr(cmd, "role") && sliceContainsStr(cmd, "assignment") {
 			if cfg.rolesFail {
 				return "", "AuthorizationFailed", 1
 			}
@@ -97,7 +99,7 @@ func TestAzureScanner_SkipsWhenNotInstalled(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "not installed") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "not installed") {
 		t.Errorf("skip reason should mention 'not installed', got: %v", result.SkipReason)
 	}
 }
@@ -111,7 +113,7 @@ func TestAzureScanner_SkipsWhenAccountShowTimesOut(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "timed out") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "timed out") {
 		t.Errorf("skip reason should mention 'timed out', got: %v", result.SkipReason)
 	}
 }
@@ -228,13 +230,13 @@ func TestAzureScanner_ObjectIDPassedToRoleList(t *testing.T) {
 		cp := make([]string, len(cmd))
 		copy(cp, cmd)
 		capturedCmds = append(capturedCmds, cp)
-		if sliceContains(cmd, "account") && sliceContains(cmd, "show") {
+		if sliceContainsStr(cmd, "account") && sliceContainsStr(cmd, "show") {
 			return azureAccountJSON("sub-uuid-123", "My Subscription", "user@example.com"), "", 0
 		}
-		if sliceContains(cmd, "signed-in-user") {
+		if sliceContainsStr(cmd, "signed-in-user") {
 			return azureObjectIDResponse(azureObjectID)
 		}
-		if sliceContains(cmd, "role") && sliceContains(cmd, "assignment") {
+		if sliceContainsStr(cmd, "role") && sliceContainsStr(cmd, "assignment") {
 			return "[]", "", 0
 		}
 		return "", "unexpected", 1
@@ -243,17 +245,17 @@ func TestAzureScanner_ObjectIDPassedToRoleList(t *testing.T) {
 
 	var roleCmds [][]string
 	for _, c := range capturedCmds {
-		if sliceContains(c, "role") && sliceContains(c, "assignment") {
+		if sliceContainsStr(c, "role") && sliceContainsStr(c, "assignment") {
 			roleCmds = append(roleCmds, c)
 		}
 	}
 	if len(roleCmds) != 1 {
 		t.Fatalf("expected 1 role assignment call, got %d", len(roleCmds))
 	}
-	if !sliceContains(roleCmds[0], "--assignee-object-id") {
+	if !sliceContainsStr(roleCmds[0], "--assignee-object-id") {
 		t.Error("expected --assignee-object-id flag in role assignment command")
 	}
-	if !sliceContains(roleCmds[0], azureObjectID) {
+	if !sliceContainsStr(roleCmds[0], azureObjectID) {
 		t.Errorf("expected object ID %s in role assignment command", azureObjectID)
 	}
 }
@@ -273,13 +275,13 @@ func TestAzureScanner_DetectsGroupInheritedRoleViaObjectID(t *testing.T) {
 
 	s := newMockAzure()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "account") && sliceContains(cmd, "show") {
+		if sliceContainsStr(cmd, "account") && sliceContainsStr(cmd, "show") {
 			return azureAccountJSON("sub-uuid-123", "My Subscription", "user@example.com"), "", 0
 		}
-		if sliceContains(cmd, "signed-in-user") {
+		if sliceContainsStr(cmd, "signed-in-user") {
 			return azureObjectIDResponse(azureObjectID)
 		}
-		if sliceContains(cmd, "role") && sliceContains(cmd, "assignment") {
+		if sliceContainsStr(cmd, "role") && sliceContainsStr(cmd, "assignment") {
 			return string(groupJSON), "", 0
 		}
 		return "", "unexpected", 1
@@ -321,7 +323,7 @@ func TestAzureScanner_FallbackEmitsUncertaintyFindingWhenObjectIDUnavailable(t *
 	if len(lowFindings) != 1 {
 		t.Fatalf("expected 1 LOW finding, got %d", len(lowFindings))
 	}
-	if !contains(lowFindings[0].Description, "group") {
+	if !strings.Contains(lowFindings[0].Description, "group") {
 		t.Errorf("LOW finding description should mention 'group', got: %s", lowFindings[0].Description)
 	}
 }
@@ -415,7 +417,7 @@ func TestAzureScanner_HandlesJSONParseError(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true on JSON parse error")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "parse error") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "parse error") {
 		t.Errorf("skip reason should mention 'parse error', got: %v", result.SkipReason)
 	}
 }
@@ -435,7 +437,7 @@ func TestAzureScanner_SkipsRoleEnumerationWhenUserIdentityUnknown(t *testing.T) 
 	callCount := 0
 	s := newMockAzure()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "account") && sliceContains(cmd, "show") {
+		if sliceContainsStr(cmd, "account") && sliceContainsStr(cmd, "show") {
 			return string(accountJSON), "", 0
 		}
 		// Role assignment list and object-id lookup must never be called
@@ -453,7 +455,7 @@ func TestAzureScanner_SkipsRoleEnumerationWhenUserIdentityUnknown(t *testing.T) 
 	if result.Findings[0].Severity != models.SeverityLow {
 		t.Errorf("expected LOW severity, got %s", result.Findings[0].Severity)
 	}
-	if !contains(result.Findings[0].Description, "identity could not be determined") {
+	if !strings.Contains(result.Findings[0].Description, "identity could not be determined") {
 		t.Errorf("description should mention 'identity could not be determined', got: %s", result.Findings[0].Description)
 	}
 	if callCount != 0 {

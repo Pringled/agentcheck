@@ -1,11 +1,13 @@
-package scanners
+package scanners_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanners"
 )
 
 // --- helpers ---
@@ -35,36 +37,36 @@ func awsAttachedPoliciesJSON(policyNames []string) string {
 	return string(b)
 }
 
-func newMockAWS() *AWSScanner {
-	s := &AWSScanner{} // no real RunCommand wired — tests set RunCommandFn directly
+func newMockAWS() *scanners.AWSScanner {
+	s := &scanners.AWSScanner{} // no real RunCommand wired — tests set RunCommandFn directly
 	return s
 }
 
 // --- parseARN unit tests ---
 
 func TestParseARN_User(t *testing.T) {
-	idType, name := parseARN("arn:aws:iam::123456789012:user/DevAdmin")
+	idType, name := scanners.ParseARN("arn:aws:iam::123456789012:user/DevAdmin")
 	if idType != "user" || name != "DevAdmin" {
 		t.Errorf("got (%s, %s), want (user, DevAdmin)", idType, name)
 	}
 }
 
 func TestParseARN_AssumedRole(t *testing.T) {
-	idType, name := parseARN("arn:aws:sts::123456789012:assumed-role/MyRole/my-session")
+	idType, name := scanners.ParseARN("arn:aws:sts::123456789012:assumed-role/MyRole/my-session")
 	if idType != "role" || name != "MyRole" {
 		t.Errorf("got (%s, %s), want (role, MyRole)", idType, name)
 	}
 }
 
 func TestParseARN_Root(t *testing.T) {
-	idType, name := parseARN("arn:aws:iam::123456789012:root")
+	idType, name := scanners.ParseARN("arn:aws:iam::123456789012:root")
 	if idType != "root" || name != "root" {
 		t.Errorf("got (%s, %s), want (root, root)", idType, name)
 	}
 }
 
 func TestParseARN_Unknown(t *testing.T) {
-	idType, _ := parseARN("arn:aws:some:other:format")
+	idType, _ := scanners.ParseARN("arn:aws:some:other:format")
 	if idType != "unknown" {
 		t.Errorf("got %s, want unknown", idType)
 	}
@@ -81,7 +83,7 @@ func TestAWSScanner_SkipsWhenNotInstalled(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "not installed") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "not installed") {
 		t.Errorf("skip reason should mention 'not installed', got: %v", result.SkipReason)
 	}
 }
@@ -95,7 +97,7 @@ func TestAWSScanner_SkipsWhenCallerIdentityTimesOut(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true")
 	}
-	if result.SkipReason == nil || !contains(*result.SkipReason, "timed out") {
+	if result.SkipReason == nil || !strings.Contains(*result.SkipReason, "timed out") {
 		t.Errorf("skip reason should mention 'timed out', got: %v", result.SkipReason)
 	}
 }
@@ -115,10 +117,10 @@ func TestAWSScanner_EmptyWhenNoHighRiskPolicies(t *testing.T) {
 	userARN := "arn:aws:iam::123456789012:user/ReadOnlyUser"
 	s := newMockAWS()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "get-caller-identity") {
+		if sliceContainsStr(cmd, "get-caller-identity") {
 			return awsCallerIdentityJSON(userARN, "123456789012"), "", 0
 		}
-		if sliceContains(cmd, "list-attached-user-policies") {
+		if sliceContainsStr(cmd, "list-attached-user-policies") {
 			return awsAttachedPoliciesJSON([]string{"ReadOnlyAccess"}), "", 0
 		}
 		return "", "unexpected", 1
@@ -136,10 +138,10 @@ func TestAWSScanner_FindsAdministratorAccess(t *testing.T) {
 	userARN := "arn:aws:iam::123456789012:user/DevAdmin"
 	s := newMockAWS()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "get-caller-identity") {
+		if sliceContainsStr(cmd, "get-caller-identity") {
 			return awsCallerIdentityJSON(userARN, "123456789012"), "", 0
 		}
-		if sliceContains(cmd, "list-attached-user-policies") {
+		if sliceContainsStr(cmd, "list-attached-user-policies") {
 			return awsAttachedPoliciesJSON([]string{"AdministratorAccess"}), "", 0
 		}
 		return "", "unexpected", 1
@@ -171,7 +173,7 @@ func TestAWSScanner_CriticalFindingForRoot(t *testing.T) {
 	s := newMockAWS()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
 		callCount++
-		if sliceContains(cmd, "get-caller-identity") {
+		if sliceContainsStr(cmd, "get-caller-identity") {
 			return awsCallerIdentityJSON(rootARN, "123456789012"), "", 0
 		}
 		return "", "should not be called", 1
@@ -203,10 +205,10 @@ func TestAWSScanner_RoutesAssumedRoleCorrectly(t *testing.T) {
 		cp := make([]string, len(cmd))
 		copy(cp, cmd)
 		usedCmds = append(usedCmds, cp)
-		if sliceContains(cmd, "get-caller-identity") {
+		if sliceContainsStr(cmd, "get-caller-identity") {
 			return awsCallerIdentityJSON(roleARN, "123456789012"), "", 0
 		}
-		if sliceContains(cmd, "list-attached-role-policies") {
+		if sliceContainsStr(cmd, "list-attached-role-policies") {
 			return awsAttachedPoliciesJSON([]string{}), "", 0
 		}
 		return "", "unexpected", 1
@@ -215,7 +217,7 @@ func TestAWSScanner_RoutesAssumedRoleCorrectly(t *testing.T) {
 
 	var rolePolicyCmds [][]string
 	for _, c := range usedCmds {
-		if sliceContains(c, "list-attached-role-policies") {
+		if sliceContainsStr(c, "list-attached-role-policies") {
 			rolePolicyCmds = append(rolePolicyCmds, c)
 		}
 	}
@@ -223,14 +225,14 @@ func TestAWSScanner_RoutesAssumedRoleCorrectly(t *testing.T) {
 		t.Fatalf("expected 1 list-attached-role-policies call, got %d", len(rolePolicyCmds))
 	}
 	cmd := rolePolicyCmds[0]
-	if !sliceContains(cmd, "--role-name") {
+	if !sliceContainsStr(cmd, "--role-name") {
 		t.Error("expected --role-name flag in command")
 	}
-	if !sliceContains(cmd, "MyRole") {
+	if !sliceContainsStr(cmd, "MyRole") {
 		t.Error("expected MyRole in command")
 	}
 	// Session name must NOT be used
-	if sliceContains(cmd, "my-session") {
+	if sliceContainsStr(cmd, "my-session") {
 		t.Error("session name must not appear in command")
 	}
 }
@@ -239,10 +241,10 @@ func TestAWSScanner_FindsPowerUserAccess(t *testing.T) {
 	userARN := "arn:aws:iam::123456789012:user/DevUser"
 	s := newMockAWS()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if sliceContains(cmd, "get-caller-identity") {
+		if sliceContainsStr(cmd, "get-caller-identity") {
 			return awsCallerIdentityJSON(userARN, "123456789012"), "", 0
 		}
-		if sliceContains(cmd, "list-attached-user-policies") {
+		if sliceContainsStr(cmd, "list-attached-user-policies") {
 			return awsAttachedPoliciesJSON([]string{"PowerUserAccess"}), "", 0
 		}
 		return "", "unexpected", 1
@@ -271,42 +273,4 @@ func TestAWSScanner_HandlesJSONParseError(t *testing.T) {
 	if !result.Skipped {
 		t.Fatal("expected skipped=true on JSON parse error")
 	}
-}
-
-// --- helpers shared across cloud scanner tests ---
-
-// contains checks whether substr appears in s (case-insensitive).
-func contains(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr || len(s) > 0 && containsLower(s, substr))
-}
-
-func containsLower(s, substr string) bool {
-	sl := toLower(s)
-	subl := toLower(substr)
-	for i := 0; i <= len(sl)-len(subl); i++ {
-		if sl[i:i+len(subl)] == subl {
-			return true
-		}
-	}
-	return false
-}
-
-func toLower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + 32
-		}
-	}
-	return string(b)
-}
-
-// sliceContains reports whether elem is in slice.
-func sliceContains(slice []string, elem string) bool {
-	for _, s := range slice {
-		if s == elem {
-			return true
-		}
-	}
-	return false
 }

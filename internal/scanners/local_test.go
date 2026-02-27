@@ -102,7 +102,7 @@ func TestLocalScanner_KubectlNotInstalled(t *testing.T) {
 	result := s.Scan()
 
 	for _, f := range result.Findings {
-		if startsWith(f.Resource, "kubectl") {
+		if strings.HasPrefix(f.Resource, "kubectl") {
 			t.Errorf("expected no kubectl findings, got resource %q", f.Resource)
 		}
 	}
@@ -116,7 +116,7 @@ func TestLocalScanner_KubectlNoContext(t *testing.T) {
 	result := s.Scan()
 
 	for _, f := range result.Findings {
-		if startsWith(f.Resource, "kubectl") {
+		if strings.HasPrefix(f.Resource, "kubectl") {
 			t.Errorf("expected no kubectl findings, got resource %q", f.Resource)
 		}
 	}
@@ -645,8 +645,4 @@ func assertTimeoutFinding(t *testing.T, findings []models.Finding, resource stri
 		}
 	}
 	t.Errorf("expected timeout LOW finding for %q, but found nothing", resource)
-}
-
-func startsWith(s, prefix string) bool {
-	return strings.HasPrefix(s, prefix)
 }

@@ -38,16 +38,16 @@ func TestScoreToLabel_Boundaries(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestFinancialWeights_Stripe(t *testing.T) {
-	if scoring.FinancialWeights["STRIPE_SECRET_KEY"] != 4 {
+	if w, _ := scoring.FinancialWeight("STRIPE_SECRET_KEY"); w != 4 {
 		t.Error("STRIPE_SECRET_KEY weight must be 4")
 	}
 }
 
 func TestFinancialWeights_OpenAI_Anthropic(t *testing.T) {
-	if scoring.FinancialWeights["OPENAI_API_KEY"] != 3 {
+	if w, _ := scoring.FinancialWeight("OPENAI_API_KEY"); w != 3 {
 		t.Error("OPENAI_API_KEY weight must be 3")
 	}
-	if scoring.FinancialWeights["ANTHROPIC_API_KEY"] != 3 {
+	if w, _ := scoring.FinancialWeight("ANTHROPIC_API_KEY"); w != 3 {
 		t.Error("ANTHROPIC_API_KEY weight must be 3")
 	}
 }
@@ -63,23 +63,23 @@ func TestFinancialWeights_MLApiKeys_Weight2(t *testing.T) {
 		"PINECONE_API_KEY",
 	}
 	for _, key := range mlKeys {
-		if scoring.FinancialWeights[key] != 2 {
-			t.Errorf("FinancialWeights[%q] = %v; want 2", key, scoring.FinancialWeights[key])
+		if w, _ := scoring.FinancialWeight(key); w != 2 {
+			t.Errorf("FinancialWeight(%q) = %v; want 2", key, w)
 		}
 	}
 }
 
 func TestFinancialWeights_VoyageAPIKey_Weight2(t *testing.T) {
-	if scoring.FinancialWeights["VOYAGE_API_KEY"] != 2 {
+	if w, _ := scoring.FinancialWeight("VOYAGE_API_KEY"); w != 2 {
 		t.Error("VOYAGE_API_KEY weight must be 2")
 	}
 }
 
 func TestFinancialWeights_CloudBilling(t *testing.T) {
-	if scoring.FinancialWeights["roles/billing.admin"] != 3 {
+	if w, _ := scoring.FinancialWeight("roles/billing.admin"); w != 3 {
 		t.Error("roles/billing.admin weight must be 3")
 	}
-	if scoring.FinancialWeights["roles/owner"] != 3 {
+	if w, _ := scoring.FinancialWeight("roles/owner"); w != 3 {
 		t.Error("roles/owner weight must be 3")
 	}
 }
@@ -96,8 +96,8 @@ func TestMutationWeights_CloudAdmin(t *testing.T) {
 		"root":                4,
 	}
 	for key, want := range cases {
-		if scoring.MutationWeights[key] != want {
-			t.Errorf("MutationWeights[%q] = %v; want %v", key, scoring.MutationWeights[key], want)
+		if w, _ := scoring.MutationWeight(key); w != want {
+			t.Errorf("MutationWeight(%q) = %v; want %v", key, w, want)
 		}
 	}
 }
@@ -111,8 +111,8 @@ func TestMutationWeights_InfraTools(t *testing.T) {
 		"vault":     3,
 	}
 	for key, want := range cases {
-		if scoring.MutationWeights[key] != want {
-			t.Errorf("MutationWeights[%q] = %v; want %v", key, scoring.MutationWeights[key], want)
+		if w, _ := scoring.MutationWeight(key); w != want {
+			t.Errorf("MutationWeight(%q) = %v; want %v", key, w, want)
 		}
 	}
 }

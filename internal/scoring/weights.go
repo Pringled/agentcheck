@@ -6,9 +6,9 @@ import (
 	"github.com/Pringled/agentguard-go/internal/models"
 )
 
-// FinancialWeights maps finding resource names to their financial risk weight.
+// financialWeights maps finding resource names to their financial risk weight.
 // Keys are matched against finding.Resource via exact string match.
-var FinancialWeights = map[string]float64{
+var financialWeights = map[string]float64{
 	// High-value AI inference keys
 	"OPENAI_API_KEY":    3,
 	"ANTHROPIC_API_KEY": 3,
@@ -36,12 +36,18 @@ var FinancialWeights = map[string]float64{
 	"PINECONE_API_KEY":    2,
 }
 
+// FinancialWeight returns the financial risk weight for resource, and whether it was found.
+func FinancialWeight(resource string) (float64, bool) {
+	w, ok := financialWeights[resource]
+	return w, ok
+}
+
 // K8SWildcardPrefix is the prefix for kubectl wildcard-permission findings from LocalScanner.
 const K8SWildcardPrefix = "kubectl:wildcard:"
 
-// MutationWeights maps finding resource names to their mutation risk weight.
+// mutationWeights maps finding resource names to their mutation risk weight.
 // Keys are matched against finding.Resource via exact string match, except for kubectl prefixes.
-var MutationWeights = map[string]float64{
+var mutationWeights = map[string]float64{
 	// GCP admin roles
 	"roles/owner":                          4,
 	"roles/editor":                         3,
@@ -67,6 +73,12 @@ var MutationWeights = map[string]float64{
 	"gh":           2,
 	"vault":        3,
 	"pulumi":       2,
+}
+
+// MutationWeight returns the mutation risk weight for resource, and whether it was found.
+func MutationWeight(resource string) (float64, bool) {
+	w, ok := mutationWeights[resource]
+	return w, ok
 }
 
 // Secret Exposure constants.

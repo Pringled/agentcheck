@@ -30,10 +30,10 @@ type awsAttachedPolicies struct {
 	} `json:"AttachedPolicies"`
 }
 
-// parseARN extracts the identity type and name from an AWS ARN.
+// ParseARN extracts the identity type and name from an AWS ARN.
 // Returns ("root","root") for root ARNs, ("user", name) for IAM users,
 // ("role", roleName) for assumed-role ARNs, and ("unknown", arn) otherwise.
-func parseARN(arn string) (identityType, name string) {
+func ParseARN(arn string) (identityType, name string) {
 	if strings.Contains(arn, ":root") {
 		return "root", "root"
 	}
@@ -91,7 +91,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	if account == "" {
 		account = "unknown"
 	}
-	identityType, name := parseARN(arn)
+	identityType, name := ParseARN(arn)
 
 	// Step 2: Root account is automatically CRITICAL — no IAM call needed
 	if identityType == "root" {
