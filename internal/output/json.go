@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // jsonScore is the JSON representation of a RiskScore.
@@ -32,8 +32,8 @@ type jsonScanResult struct {
 
 // jsonReport is the top-level JSON output structure.
 type jsonReport struct {
-	Scores      map[string]*jsonScore  `json:"scores"`
-	ScanResults []jsonScanResult       `json:"scan_results"`
+	Scores      map[string]*jsonScore `json:"scores"`
+	ScanResults []jsonScanResult      `json:"scan_results"`
 }
 
 // JSONFormatter renders scan results as JSON.
@@ -60,12 +60,12 @@ func (f JSONFormatter) Render(report models.RiskReport) error {
 
 	for _, sr := range report.ScanResults {
 		findings := make([]jsonFinding, 0, len(sr.Findings))
-		for _, f := range sr.Findings {
+		for _, finding := range sr.Findings {
 			findings = append(findings, jsonFinding{
-				Resource:    f.Resource,
-				Severity:    string(f.Severity),
-				Description: f.Description,
-				Detail:      f.Detail,
+				Resource:    finding.Resource,
+				Severity:    string(finding.Severity),
+				Description: finding.Description,
+				Detail:      finding.Detail,
 			})
 		}
 		data.ScanResults = append(data.ScanResults, jsonScanResult{

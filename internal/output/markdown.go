@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // MarkdownFormatter renders scan results as GitHub-flavored Markdown.

@@ -3,9 +3,9 @@ package orchestrator_test
 import (
 	"testing"
 
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/orchestrator"
-	"github.com/Pringled/agentguard/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/orchestrator"
+	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // ---------------------------------------------------------------------------

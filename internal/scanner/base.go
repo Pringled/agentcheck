@@ -4,12 +4,13 @@ package scanner
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"time"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // DefaultTimeout is the default command execution timeout, matching the Python implementation.
@@ -70,7 +71,8 @@ func (b Base) RunCommand(cmd []string) (stdout, stderr string, rc int) {
 			return "", fmt.Sprintf("Command not found: %s", cmd[0]), constants.RCNotFound
 		}
 		// Non-zero exit code — return the actual exit code
-		if exitErr, ok := err.(*exec.ExitError); ok {
+		var exitErr *exec.ExitError
+		if errors.As(err, &exitErr) {
 			return outBuf.String(), errBuf.String(), exitErr.ExitCode()
 		}
 		// Other error (e.g. permission denied)
@@ -91,8 +93,6 @@ func isNotFound(err error) bool {
 	if err == nil {
 		return false
 	}
-	if execErr, ok := err.(*exec.Error); ok {
-		return execErr.Err == exec.ErrNotFound
-	}
-	return false
+	var execErr *exec.Error
+	return errors.As(err, &execErr) && execErr.Err == exec.ErrNotFound
 }

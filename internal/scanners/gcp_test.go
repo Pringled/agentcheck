@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // --- helpers ---

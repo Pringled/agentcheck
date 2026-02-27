@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // awsHighRiskPolicies is the set of AWS managed policy names that represent high-risk access.
@@ -156,6 +156,3 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name strin
 
 	return models.ScanResult{ScannerName: "aws", Findings: findings}
 }
-
-// strPtr returns a pointer to the given string (helper for optional string fields).
-func strPtr(s string) *string { return &s }

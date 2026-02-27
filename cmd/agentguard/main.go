@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/Pringled/agentguard/internal/cli"
+	"github.com/Pringled/agentguard-go/internal/cli"
 )
 
 // These are set at build time via -ldflags (see .goreleaser.yml and Makefile).

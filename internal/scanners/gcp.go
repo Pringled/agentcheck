@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // gcpHighRiskRoles is the set of GCP IAM role names that represent high-risk access.

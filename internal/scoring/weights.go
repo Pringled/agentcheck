@@ -3,7 +3,7 @@
 package scoring
 
 import (
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // FinancialWeights maps finding resource names to their financial risk weight.
@@ -13,10 +13,10 @@ var FinancialWeights = map[string]float64{
 	"OPENAI_API_KEY":    3,
 	"ANTHROPIC_API_KEY": 3,
 	// Payment processors
-	"STRIPE_SECRET_KEY":    4,
+	"STRIPE_SECRET_KEY":     4,
 	"BRAINTREE_PRIVATE_KEY": 3,
-	"PAYPAL_CLIENT_SECRET": 3,
-	"SQUARE_ACCESS_TOKEN":  3,
+	"PAYPAL_CLIENT_SECRET":  3,
+	"SQUARE_ACCESS_TOKEN":   3,
 	// Cloud billing-capable roles (GCP)
 	"roles/billing.admin": 3,
 	"roles/owner":         3,
@@ -43,13 +43,13 @@ const K8SWildcardPrefix = "kubectl:wildcard:"
 // Keys are matched against finding.Resource via exact string match, except for kubectl prefixes.
 var MutationWeights = map[string]float64{
 	// GCP admin roles
-	"roles/owner":                              4,
-	"roles/editor":                             3,
-	"roles/compute.admin":                      3,
-	"roles/iam.serviceAccountAdmin":            3,
-	"roles/resourcemanager.projectCreator":     3,
-	"roles/bigquery.admin":                     2,
-	"roles/billing.admin":                      2,
+	"roles/owner":                          4,
+	"roles/editor":                         3,
+	"roles/compute.admin":                  3,
+	"roles/iam.serviceAccountAdmin":        3,
+	"roles/resourcemanager.projectCreator": 3,
+	"roles/bigquery.admin":                 2,
+	"roles/billing.admin":                  2,
 	// AWS admin
 	"AdministratorAccess": 4,
 	"PowerUserAccess":     3,

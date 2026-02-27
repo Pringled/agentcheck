@@ -5,8 +5,8 @@ package scoring
 import (
 	"strings"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // RiskScorer computes Financial, Mutation, and Secret Exposure risk scores from scanner findings.
@@ -118,7 +118,7 @@ func (s RiskScorer) secretExposure(findings []models.Finding) models.RiskScore {
 		}
 
 		// Use the authoritative set from constants so detection and scoring always agree.
-		if _, ok := constants.HighRiskEnvKeys[resource]; ok {
+		if constants.HighRiskEnvKeys[resource] {
 			seen[resource] = struct{}{}
 			raw += SecretEnvWeight
 		}

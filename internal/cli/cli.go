@@ -7,11 +7,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/orchestrator"
-	"github.com/Pringled/agentguard/internal/output"
-	"github.com/Pringled/agentguard/internal/scanner"
-	"github.com/Pringled/agentguard/internal/scanners"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/orchestrator"
+	"github.com/Pringled/agentguard-go/internal/output"
+	"github.com/Pringled/agentguard-go/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/scanners"
 )
 
 // BuildInfo holds version metadata injected at build time via ldflags.
@@ -76,12 +76,10 @@ func newScanCmd() *cobra.Command {
 func runScan(flags *scanFlags) error {
 	// Validate mutually exclusive flags.
 	if flags.jsonOutput && flags.markdown {
-		fmt.Fprintln(os.Stderr, "error: --json and --markdown are mutually exclusive")
-		os.Exit(1)
+		return fmt.Errorf("--json and --markdown are mutually exclusive")
 	}
 	if flags.failOn < 0 || flags.failOn > 10 {
-		fmt.Fprintf(os.Stderr, "error: --fail-on must be between 0 and 10, got %.1f\n", flags.failOn)
-		os.Exit(1)
+		return fmt.Errorf("--fail-on must be between 0 and 10, got %.1f", flags.failOn)
 	}
 
 	// Build the scanner list.
@@ -100,8 +98,7 @@ func runScan(flags *scanFlags) error {
 	switch {
 	case flags.jsonOutput:
 		if err := (output.JSONFormatter{}).Render(report); err != nil {
-			fmt.Fprintf(os.Stderr, "error writing JSON: %v\n", err)
-			os.Exit(1)
+			return fmt.Errorf("error writing JSON: %w", err)
 		}
 	case flags.markdown:
 		(output.MarkdownFormatter{}).Render(report)
@@ -110,6 +107,7 @@ func runScan(flags *scanFlags) error {
 	}
 
 	// CI exit code logic: exit 1 if any score >= fail-on threshold.
+	// os.Exit is intentional here — this is a non-error signal to the calling shell.
 	if flags.ci {
 		for _, s := range []*models.RiskScore{report.Financial, report.Mutation, report.SecretExposure} {
 			if s != nil && s.Score >= flags.failOn {

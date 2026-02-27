@@ -1,13 +1,14 @@
 package scanners_test
 
 import (
-	"path/filepath"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/scanners"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanners"
 )
 
 // cmdResult is a canned (stdout, stderr, rc) triple for mocking RunCommand.
@@ -595,8 +596,7 @@ func TestLocalScanner_GPGTimeoutEmitsLowFinding(t *testing.T) {
 // ---- Never skips ----
 
 func TestLocalScanner_NeverSkips(t *testing.T) {
-	cfg := baseMock()
-	// All commands return RC_NOT_FOUND
+	// All commands return RC_NOT_FOUND; scanner must still return skipped=false.
 	s := scanners.NewLocalScanner()
 	s.RunCommandFn = func(cmd []string) (string, string, int) {
 		return "", "Command not found", constants.RCNotFound
@@ -608,7 +608,6 @@ func TestLocalScanner_NeverSkips(t *testing.T) {
 	if result.Skipped {
 		t.Error("LocalScanner must always return skipped=false")
 	}
-	_ = cfg
 }
 
 // ---- helper functions ----
@@ -649,5 +648,5 @@ func assertTimeoutFinding(t *testing.T, findings []models.Finding, resource stri
 }
 
 func startsWith(s, prefix string) bool {
-	return len(s) >= len(prefix) && s[:len(prefix)] == prefix
+	return strings.HasPrefix(s, prefix)
 }

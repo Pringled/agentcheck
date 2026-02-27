@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 func newBase() scanner.Base {

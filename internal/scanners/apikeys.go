@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
-	"github.com/Pringled/agentguard/internal/scanner"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // credentialFile pairs a path (supporting ~ expansion) with a human-readable label.
@@ -74,8 +74,13 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 	}
 
 	// KEYS-02: Credential file/dir existence — path only, never file contents.
+	// If home directory cannot be resolved, skip all ~-based credential file checks
+	// to avoid scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()
 	for _, cf := range credentialFiles {
+		if homeDir == "" && len(cf.path) > 0 && cf.path[0] == '~' {
+			continue
+		}
 		expanded := expandHome(cf.path, homeDir)
 		if fileExists(expanded) {
 			path := expanded

@@ -38,8 +38,8 @@ type RiskScore struct {
 
 // RiskReport is the top-level result of a full agentguard scan.
 type RiskReport struct {
-	ScanResults     []ScanResult `json:"scan_results"`
-	Financial       *RiskScore   `json:"financial"`
-	Mutation        *RiskScore   `json:"mutation"`
-	SecretExposure  *RiskScore   `json:"secret_exposure"`
+	ScanResults    []ScanResult `json:"scan_results"`
+	Financial      *RiskScore   `json:"financial"`
+	Mutation       *RiskScore   `json:"mutation"`
+	SecretExposure *RiskScore   `json:"secret_exposure"`
 }

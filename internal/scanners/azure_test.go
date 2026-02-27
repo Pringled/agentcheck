@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Pringled/agentguard/internal/constants"
-	"github.com/Pringled/agentguard/internal/models"
+	"github.com/Pringled/agentguard-go/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/models"
 )
 
 // --- helpers ---
@@ -14,12 +14,12 @@ const azureObjectID = "obj-uuid-456"
 
 func azureAccountJSON(subscriptionID, subscriptionName, userName string) string {
 	data := map[string]interface{}{
-		"id":       subscriptionID,
-		"name":     subscriptionName,
+		"id":        subscriptionID,
+		"name":      subscriptionName,
 		"isDefault": true,
-		"state":    "Enabled",
-		"user":     map[string]string{"name": userName, "type": "user"},
-		"tenantId": "tenant-uuid",
+		"state":     "Enabled",
+		"user":      map[string]string{"name": userName, "type": "user"},
+		"tenantId":  "tenant-uuid",
 	}
 	b, _ := json.Marshal(data)
 	return string(b)

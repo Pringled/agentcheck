@@ -3,7 +3,7 @@ package constants_test
 import (
 	"testing"
 
-	"github.com/Pringled/agentguard/internal/constants"
+	"github.com/Pringled/agentguard-go/internal/constants"
 )
 
 func TestSentinelCodes(t *testing.T) {
