@@ -16,10 +16,10 @@ type jsonScore struct {
 
 // jsonFinding is the JSON representation of a Finding.
 type jsonFinding struct {
-	Resource    string  `json:"resource"`
-	Severity    string  `json:"severity"`
-	Description string  `json:"description"`
-	Detail      *string `json:"detail"`
+	Resource    string `json:"resource"`
+	Severity    string `json:"severity"`
+	Description string `json:"description"`
+	Detail      string `json:"detail,omitempty"`
 }
 
 // jsonScanResult is the JSON representation of a ScanResult.

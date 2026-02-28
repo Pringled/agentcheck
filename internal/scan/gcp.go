@@ -1,13 +1,11 @@
-package scanners
+package scan
 
 import (
 	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // gcpHighRiskRoles is the set of GCP IAM role names that represent high-risk access.
@@ -58,27 +56,30 @@ func buildCandidateMembers(account, rawType string) map[string]bool {
 // Uses gcloud CLI subprocess calls. Returns skipped=true if gcloud is not installed
 // or no account is authenticated.
 type GCPScanner struct {
-	scanner.Base
+	Base
 	// RunCommandFn can be replaced in tests to mock subprocess calls.
 	RunCommandFn func(cmd []string) (stdout, stderr string, rc int)
 }
 
 // NewGCPScanner creates a new GCPScanner with default settings.
 func NewGCPScanner() *GCPScanner {
-	s := &GCPScanner{Base: scanner.NewBase()}
+	s := &GCPScanner{Base: NewBase()}
 	s.RunCommandFn = s.Base.RunCommand
 	return s
 }
 
+// Name returns the canonical scanner ID.
+func (s *GCPScanner) Name() string { return "gcp" }
+
 // Scan runs the GCP scan: auth check, project detection, and IAM policy analysis.
-// Implements scanner.Scanner.
+// Implements Scanner.
 func (s *GCPScanner) Scan() models.ScanResult {
 	// Step 1: Check installation and authentication
 	stdout, _, rc := s.RunCommandFn([]string{"gcloud", "auth", "list", "--format=json"})
-	if rc == constants.RCNotFound {
+	if rc == RCNotFound {
 		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud CLI not installed")}
 	}
-	if rc == constants.RCTimeout {
+	if rc == RCTimeout {
 		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: auth list timed out")}
 	}
 	if rc != 0 {
@@ -127,7 +128,6 @@ func (s *GCPScanner) Scan() models.ScanResult {
 	// Step 4: Fetch and analyse IAM policy
 	iamStdout, _, iamRC := s.RunCommandFn([]string{"gcloud", "projects", "get-iam-policy", project, "--format=json"})
 	if iamRC != 0 {
-		detail := "Could not retrieve IAM policy — insufficient permissions or project does not exist."
 		findings = append(findings, models.Finding{
 			Scanner:  "gcp",
 			Resource: activeAccount + " @ " + project,
@@ -135,7 +135,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell has an active GCP account (%s) on project %s.",
 				activeAccount, project),
-			Detail: &detail,
+			Detail: "Could not retrieve IAM policy — insufficient permissions or project does not exist.",
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
@@ -175,7 +175,7 @@ func (s *GCPScanner) analyseIAMPolicy(policy gcpIAMPolicy, activeAccount string,
 			Resource:    role,
 			Severity:    models.SeverityHigh,
 			Description: fmt.Sprintf("An AI agent running in this shell can exercise %s on project %s.", role, project),
-			Detail:      &detail,
+			Detail:      detail,
 		})
 	}
 	return findings

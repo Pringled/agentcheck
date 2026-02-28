@@ -19,7 +19,7 @@ type Finding struct {
 	Resource    string   `json:"resource"`
 	Severity    Severity `json:"severity"`
 	Description string   `json:"description"`
-	Detail      *string  `json:"detail"`
+	Detail      string   `json:"detail,omitempty"`
 }
 
 // ScanResult holds the output of a single scanner's execution.

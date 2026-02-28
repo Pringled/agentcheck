@@ -1,13 +1,11 @@
-package scanners
+package scan
 
 import (
 	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // awsHighRiskPolicies is the set of AWS managed policy names that represent high-risk access.
@@ -54,27 +52,30 @@ func ParseARN(arn string) (identityType, name string) {
 // Uses aws CLI subprocess calls. Returns skipped=true if the aws CLI is not
 // installed or credentials are not configured.
 type AWSScanner struct {
-	scanner.Base
+	Base
 	// RunCommandFn can be replaced in tests to mock subprocess calls.
 	RunCommandFn func(cmd []string) (stdout, stderr string, rc int)
 }
 
 // NewAWSScanner creates a new AWSScanner with default settings.
 func NewAWSScanner() *AWSScanner {
-	s := &AWSScanner{Base: scanner.NewBase()}
+	s := &AWSScanner{Base: NewBase()}
 	s.RunCommandFn = s.Base.RunCommand
 	return s
 }
 
+// Name returns the canonical scanner ID.
+func (s *AWSScanner) Name() string { return "aws" }
+
 // Scan runs the AWS scan: identity detection and policy analysis.
-// Implements scanner.Scanner.
+// Implements Scanner.
 func (s *AWSScanner) Scan() models.ScanResult {
 	// Step 1: Detect identity
 	stdout, _, rc := s.RunCommandFn([]string{"aws", "sts", "get-caller-identity", "--output", "json"})
-	if rc == constants.RCNotFound {
+	if rc == RCNotFound {
 		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws CLI not installed")}
 	}
-	if rc == constants.RCTimeout {
+	if rc == RCTimeout {
 		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws: get-caller-identity timed out")}
 	}
 	if rc != 0 {
@@ -95,7 +96,6 @@ func (s *AWSScanner) Scan() models.ScanResult {
 
 	// Step 2: Root account is automatically CRITICAL — no IAM call needed
 	if identityType == "root" {
-		detail := fmt.Sprintf("Account: %s", account)
 		return models.ScanResult{
 			ScannerName: "aws",
 			Findings: []models.Finding{
@@ -105,7 +105,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 					Severity: models.SeverityCritical,
 					Description: "An AI agent running in this shell has AWS root account access — " +
 						"full, unrestricted access to all resources.",
-					Detail: &detail,
+					Detail: fmt.Sprintf("Account: %s", account),
 				},
 			},
 		}
@@ -142,7 +142,6 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name strin
 		if !awsHighRiskPolicies[policyName] {
 			continue
 		}
-		detail := fmt.Sprintf("Identity: %s", arn)
 		findings = append(findings, models.Finding{
 			Scanner:  "aws",
 			Resource: policyName,
@@ -150,7 +149,7 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name strin
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell has the %s policy attached (AWS account %s).",
 				policyName, account),
-			Detail: &detail,
+			Detail: fmt.Sprintf("Identity: %s", arn),
 		})
 	}
 

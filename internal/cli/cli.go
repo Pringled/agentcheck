@@ -9,10 +9,9 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/orchestrator"
 	"github.com/Pringled/agentguard-go/internal/output"
-	"github.com/Pringled/agentguard-go/internal/scanner"
-	"github.com/Pringled/agentguard-go/internal/scanners"
+	"github.com/Pringled/agentguard-go/internal/scan"
+	"github.com/Pringled/agentguard-go/internal/scoring"
 )
 
 // ErrCIThresholdExceeded is returned by runScan when --ci is active and a risk
@@ -39,14 +38,14 @@ type ScanRunner func() models.RiskReport
 
 // realScanRunner builds the default scanner list and runs them concurrently.
 func realScanRunner() models.RiskReport {
-	allScanners := []scanner.Scanner{
-		scanners.NewAPIKeyScanner(),
-		scanners.NewAWSScanner(),
-		scanners.NewAzureScanner(),
-		scanners.NewGCPScanner(),
-		scanners.NewLocalScanner(),
+	allScanners := []scan.Scanner{
+		scan.NewAPIKeyScanner(),
+		scan.NewAWSScanner(),
+		scan.NewAzureScanner(),
+		scan.NewGCPScanner(),
+		scan.NewLocalScanner(),
 	}
-	return orchestrator.New(allScanners).Run()
+	return scoring.Compute(scan.RunAll(allScanners))
 }
 
 // NewRootCmd returns the root cobra command for agentguard.

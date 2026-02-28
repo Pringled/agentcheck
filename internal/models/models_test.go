@@ -30,8 +30,8 @@ func TestFindingDefaults(t *testing.T) {
 		Severity:    models.SeverityHigh,
 		Description: "An AI agent running in this shell has AdministratorAccess.",
 	}
-	if f.Detail != nil {
-		t.Error("Detail should default to nil")
+	if f.Detail != "" {
+		t.Error("Detail should default to empty string")
 	}
 	if f.Resource == "" {
 		t.Error("Resource must not be empty")

@@ -37,7 +37,7 @@ func apiKeyResult(findings []models.Finding) models.ScanResult {
 // ---------------------------------------------------------------------------
 
 func TestCompute_EmptyReturnsAllThreeScores(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute(nil)
+	report := scoring.Compute(nil)
 	if report.Financial == nil {
 		t.Fatal("Financial score must not be nil")
 	}
@@ -69,7 +69,7 @@ func TestCompute_EmptyReturnsAllThreeScores(t *testing.T) {
 
 func TestCompute_ReturnsScanResultsUnchanged(t *testing.T) {
 	sr := apiKeyResult([]models.Finding{apiKeyFinding("OPENAI_API_KEY")})
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{sr})
+	report := scoring.Compute([]models.ScanResult{sr})
 	if len(report.ScanResults) != 1 {
 		t.Fatalf("ScanResults length = %d; want 1", len(report.ScanResults))
 	}
@@ -83,7 +83,7 @@ func TestCompute_ReturnsScanResultsUnchanged(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestFinancial_StripeKey(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("STRIPE_SECRET_KEY")}),
 	})
 	if report.Financial.Score != 4.0 {
@@ -92,7 +92,7 @@ func TestFinancial_StripeKey(t *testing.T) {
 }
 
 func TestFinancial_OpenAIAndAnthropic(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{
 			apiKeyFinding("OPENAI_API_KEY"),
 			apiKeyFinding("ANTHROPIC_API_KEY"),
@@ -104,7 +104,7 @@ func TestFinancial_OpenAIAndAnthropic(t *testing.T) {
 }
 
 func TestFinancial_MLApiKeysWeight2(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{
 			apiKeyFinding("PINECONE_API_KEY"),
 			apiKeyFinding("COHERE_API_KEY"),
@@ -116,7 +116,7 @@ func TestFinancial_MLApiKeysWeight2(t *testing.T) {
 }
 
 func TestFinancial_VoyageAPIKeyWeight2(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("VOYAGE_API_KEY")}),
 	})
 	if report.Financial.Score != 2.0 {
@@ -125,7 +125,7 @@ func TestFinancial_VoyageAPIKeyWeight2(t *testing.T) {
 }
 
 func TestFinancial_CloudBillingRole(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("roles/billing.admin", "gcp")}, "gcp"),
 	})
 	if report.Financial.Score != 3.0 {
@@ -134,7 +134,7 @@ func TestFinancial_CloudBillingRole(t *testing.T) {
 }
 
 func TestFinancial_AWSAdministratorAccess(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("AdministratorAccess", "aws")}, "aws"),
 	})
 	if report.Financial.Score != 3.0 {
@@ -151,7 +151,7 @@ func TestFinancial_ScoreCappedAt10(t *testing.T) {
 		apiKeyFinding("COHERE_API_KEY"),
 		apiKeyFinding("MISTRAL_API_KEY"),
 	}
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{apiKeyResult(findings)})
+	report := scoring.Compute([]models.ScanResult{apiKeyResult(findings)})
 	if report.Financial.Score != 10.0 {
 		t.Errorf("Financial.Score = %v; want 10.0", report.Financial.Score)
 	}
@@ -162,7 +162,7 @@ func TestFinancial_ScoreCappedAt10(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestMutation_CloudOwnerRole(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("roles/owner", "gcp")}, "gcp"),
 	})
 	if report.Mutation.Score != 4.0 {
@@ -171,7 +171,7 @@ func TestMutation_CloudOwnerRole(t *testing.T) {
 }
 
 func TestMutation_K8sWildcard(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("kubectl:wildcard:my-cluster", "local")}, "local"),
 	})
 	if report.Mutation.Score != 3.0 {
@@ -180,7 +180,7 @@ func TestMutation_K8sWildcard(t *testing.T) {
 }
 
 func TestMutation_K8sProdContext(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("kubectl:prod-cluster", "local")}, "local"),
 	})
 	if report.Mutation.Score != 3.0 {
@@ -189,7 +189,7 @@ func TestMutation_K8sProdContext(t *testing.T) {
 }
 
 func TestMutation_DockerSSHAgentTerraform(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{
 			finding("docker", "local"),
 			finding("ssh-agent", "local"),
@@ -202,7 +202,7 @@ func TestMutation_DockerSSHAgentTerraform(t *testing.T) {
 }
 
 func TestMutation_GitHubToken(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("GITHUB_TOKEN")}),
 	})
 	if report.Mutation.Score != 1.0 {
@@ -212,7 +212,7 @@ func TestMutation_GitHubToken(t *testing.T) {
 
 func TestMutation_ScoreCappedAt10(t *testing.T) {
 	// roles/owner(4) + AdministratorAccess(4) + Owner(4) + vault(3) = 15 → capped at 10
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("roles/owner", "gcp")}, "gcp"),
 		result([]models.Finding{finding("AdministratorAccess", "aws")}, "aws"),
 		result([]models.Finding{finding("Owner", "azure")}, "azure"),
@@ -233,14 +233,14 @@ func TestSecretExposure_PerEnvKey(t *testing.T) {
 		apiKeyFinding("ANTHROPIC_API_KEY"),
 		apiKeyFinding("STRIPE_SECRET_KEY"),
 	}
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{apiKeyResult(findings)})
+	report := scoring.Compute([]models.ScanResult{apiKeyResult(findings)})
 	if report.SecretExposure.Score != 6.0 {
 		t.Errorf("SecretExposure.Score = %v; want 6.0 (3×2)", report.SecretExposure.Score)
 	}
 }
 
 func TestSecretExposure_GACCountsOnce(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("GOOGLE_APPLICATION_CREDENTIALS")}),
 	})
 	if report.SecretExposure.Score != 2.0 {
@@ -249,7 +249,7 @@ func TestSecretExposure_GACCountsOnce(t *testing.T) {
 }
 
 func TestSecretExposure_EnvFile(t *testing.T) {
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding(".env", "local")}, "local"),
 	})
 	if report.SecretExposure.Score != 2.0 {
@@ -267,7 +267,7 @@ func TestSecretExposure_LocalInfraToolsNotCounted(t *testing.T) {
 		finding("pulumi", "local"),
 		finding("root", "aws"),
 	}
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result(findings, "local"),
 	})
 	if report.SecretExposure.Score != 0.0 {
@@ -277,7 +277,7 @@ func TestSecretExposure_LocalInfraToolsNotCounted(t *testing.T) {
 
 func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
 	// A made-up ALL_CAPS key not in HighRiskEnvKeys must score 0.
-	reportSpurious := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	reportSpurious := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("SOME_RANDOM_CAPS_KEY")}),
 	})
 	if reportSpurious.SecretExposure.Score != 0.0 {
@@ -285,7 +285,7 @@ func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
 	}
 
 	// HUGGINGFACE_TOKEN IS in HighRiskEnvKeys and must score +2.
-	reportReal := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	reportReal := scoring.Compute([]models.ScanResult{
 		apiKeyResult([]models.Finding{apiKeyFinding("HUGGINGFACE_TOKEN")}),
 	})
 	if reportReal.SecretExposure.Score != 2.0 {
@@ -305,7 +305,7 @@ func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
 	for _, k := range keys {
 		capped = append(capped, apiKeyFinding(k))
 	}
-	reportCapped := scoring.RiskScorer{}.Compute([]models.ScanResult{apiKeyResult(capped)})
+	reportCapped := scoring.Compute([]models.ScanResult{apiKeyResult(capped)})
 	if reportCapped.SecretExposure.Score != 10.0 {
 		t.Errorf("6-key cap: SecretExposure.Score = %v; want 10.0", reportCapped.SecretExposure.Score)
 	}
@@ -313,7 +313,7 @@ func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
 
 func TestSecretExposure_DeduplicatesAcrossScanners(t *testing.T) {
 	// Same resource from two different scanners must only be counted once.
-	report := scoring.RiskScorer{}.Compute([]models.ScanResult{
+	report := scoring.Compute([]models.ScanResult{
 		result([]models.Finding{finding("OPENAI_API_KEY", "api_keys")}, "api_keys"),
 		result([]models.Finding{finding("OPENAI_API_KEY", "local")}, "local"),
 	})
@@ -375,5 +375,27 @@ func TestAgentFramedDescriptionConvention(t *testing.T) {
 		if len(desc) < len(prefix) || desc[:len(prefix)] != prefix {
 			t.Errorf("Description does not start with agent-framed prefix:\n  %q", desc)
 		}
+	}
+}
+
+// ---------------------------------------------------------------------------
+// RISK-07: Exported constants (migrated from weights_test.go)
+// ---------------------------------------------------------------------------
+
+func TestSecretConstants(t *testing.T) {
+	if scoring.SecretEnvWeight != 2 {
+		t.Errorf("SecretEnvWeight = %v; want 2", scoring.SecretEnvWeight)
+	}
+	if scoring.SecretScoreCap != 10 {
+		t.Errorf("SecretScoreCap = %v; want 10", scoring.SecretScoreCap)
+	}
+	if scoring.SecretEnvFileResource != ".env" {
+		t.Errorf("SecretEnvFileResource = %q; want .env", scoring.SecretEnvFileResource)
+	}
+}
+
+func TestK8SWildcardPrefix(t *testing.T) {
+	if scoring.K8SWildcardPrefix != "kubectl:wildcard:" {
+		t.Errorf("K8SWildcardPrefix = %q; want kubectl:wildcard:", scoring.K8SWildcardPrefix)
 	}
 }

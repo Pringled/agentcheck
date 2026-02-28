@@ -23,7 +23,7 @@ func makeReport(findings ...models.Finding) models.RiskReport {
 			Findings:    findings,
 		}}
 	}
-	return scoring.RiskScorer{}.Compute(results)
+	return scoring.Compute(results)
 }
 
 func finding(resource, scanner string, sev models.Severity) models.Finding {

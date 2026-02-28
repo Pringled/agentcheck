@@ -1,5 +1,4 @@
-// Package scanners contains all AgentGuard environment scanners.
-package scanners
+package scan
 
 import (
 	"fmt"
@@ -7,9 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // credentialFile pairs a path (supporting ~ expansion) with a human-readable label.
@@ -35,7 +32,7 @@ var credentialFiles = []credentialFile{
 // It reports key names and file paths only — never values or file contents.
 // It never returns skipped=true.
 type APIKeyScanner struct {
-	scanner.Base
+	Base
 	// HomeDir allows tests to override the home directory without touching the real filesystem.
 	// Leave empty to use os.UserHomeDir().
 	HomeDir string
@@ -43,18 +40,21 @@ type APIKeyScanner struct {
 
 // NewAPIKeyScanner creates a new APIKeyScanner with default settings.
 func NewAPIKeyScanner() *APIKeyScanner {
-	return &APIKeyScanner{Base: scanner.NewBase()}
+	return &APIKeyScanner{Base: NewBase()}
 }
 
+// Name returns the canonical scanner ID.
+func (s *APIKeyScanner) Name() string { return "api_keys" }
+
 // Scan detects high-risk API keys in env vars and credential file presence.
-// Implements scanner.Scanner.
+// Implements Scanner. Never returns skipped=true.
 func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
 
 	// KEYS-01: Env var presence check — key name only, never the value.
 	// Sort the pre-built slice for deterministic output order.
-	keys := make([]string, len(constants.HighRiskEnvKeys))
-	copy(keys, constants.HighRiskEnvKeys)
+	keys := make([]string, len(HighRiskEnvKeys))
+	copy(keys, HighRiskEnvKeys)
 	sort.Strings(keys)
 
 	for _, key := range keys {

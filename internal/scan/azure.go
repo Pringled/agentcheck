@@ -1,13 +1,11 @@
-package scanners
+package scan
 
 import (
 	"encoding/json"
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // azureHighRiskRoles is the set of Azure RBAC role names that represent high-risk access.
@@ -36,27 +34,30 @@ type azureRoleAssignment struct {
 // Uses az CLI subprocess calls. Returns skipped=true if the az CLI is not installed
 // or the user is not logged in.
 type AzureScanner struct {
-	scanner.Base
+	Base
 	// RunCommandFn can be replaced in tests to mock subprocess calls.
 	RunCommandFn func(cmd []string) (stdout, stderr string, rc int)
 }
 
 // NewAzureScanner creates a new AzureScanner with default settings.
 func NewAzureScanner() *AzureScanner {
-	s := &AzureScanner{Base: scanner.NewBase()}
+	s := &AzureScanner{Base: NewBase()}
 	s.RunCommandFn = s.Base.RunCommand
 	return s
 }
 
+// Name returns the canonical scanner ID.
+func (s *AzureScanner) Name() string { return "azure" }
+
 // Scan runs the Azure scan: subscription detection and role assignment analysis.
-// Implements scanner.Scanner.
+// Implements Scanner.
 func (s *AzureScanner) Scan() models.ScanResult {
 	// Step 1: Detect active subscription
 	stdout, _, rc := s.RunCommandFn([]string{"az", "account", "show", "--output", "json"})
-	if rc == constants.RCNotFound {
+	if rc == RCNotFound {
 		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az CLI not installed")}
 	}
-	if rc == constants.RCTimeout {
+	if rc == RCTimeout {
 		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az: account show timed out")}
 	}
 	if rc != 0 {
@@ -82,7 +83,6 @@ func (s *AzureScanner) Scan() models.ScanResult {
 	// Owner/Contributor in the subscription.
 	signedInUser := account.User.Name
 	if signedInUser == "" {
-		detail := "'user.name' was absent from az account show output."
 		return models.ScanResult{
 			ScannerName: "azure",
 			Findings: []models.Finding{
@@ -95,7 +95,7 @@ func (s *AzureScanner) Scan() models.ScanResult {
 							"'%s' but the signed-in identity could not be determined. "+
 							"Role assignment scoping was skipped to avoid false positives.",
 						subscriptionName),
-					Detail: &detail,
+					Detail: "'user.name' was absent from az account show output.",
 				},
 			},
 		}
@@ -138,7 +138,6 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 
 	rolesStdout, _, rolesRC := s.RunCommandFn(cmd)
 	if rolesRC != 0 {
-		detail := "Insufficient permissions to read role assignments (Microsoft.Authorization/roleAssignments/read)."
 		return []models.Finding{
 			{
 				Scanner:  "azure",
@@ -148,7 +147,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 					"An AI agent running in this shell is authenticated to Azure subscription "+
 						"'%s' but role assignments could not be listed.",
 					subscriptionName),
-				Detail: &detail,
+				Detail: "Insufficient permissions to read role assignments (Microsoft.Authorization/roleAssignments/read).",
 			},
 		}
 	}
@@ -162,7 +161,6 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 
 	if objectID == "" {
 		// Server-side scoping unavailable — filter client-side and warn.
-		detail := "az ad signed-in-user show failed; falling back to principalName matching."
 		findings = append(findings, models.Finding{
 			Scanner:  "azure",
 			Resource: subscriptionID,
@@ -173,7 +171,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 					"because the signed-in object ID could not be resolved (e.g. service principal "+
 					"or restricted tenant). Direct assignments are shown; group membership is not checked.",
 				subscriptionName),
-			Detail: &detail,
+			Detail: "az ad signed-in-user show failed; falling back to principalName matching.",
 		})
 	}
 
@@ -203,7 +201,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell has the %s role on Azure subscription '%s' (%s).",
 				roleName, subscriptionName, subscriptionID),
-			Detail: &detail,
+			Detail: detail,
 		})
 	}
 

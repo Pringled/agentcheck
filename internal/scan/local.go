@@ -1,4 +1,4 @@
-package scanners
+package scan
 
 import (
 	"fmt"
@@ -6,15 +6,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Pringled/agentguard-go/internal/constants"
 	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scanner"
 )
 
 // toolCheck specifies a simple binary-outcome CLI tool check.
 // A check runs cmd and produces:
 //   - confirmedFinding when rc == 0 (tool confirmed accessible/authenticated).
-//   - A LOW timeout finding when rc == constants.RCTimeout (uncertainty signalled).
+//   - A LOW timeout finding when rc == RCTimeout (uncertainty signalled).
 //   - Nothing when rc is any other non-zero value (tool absent or not configured).
 type toolCheck struct {
 	cmd              []string
@@ -114,7 +112,7 @@ func timeoutFinding(resource, description string) models.Finding {
 // kubectl, Docker, SSH agent, Terraform, .env files, deploy CLIs, and GPG keys.
 // Individual tool absence degrades gracefully — it never returns skipped=true.
 type LocalScanner struct {
-	scanner.Base
+	Base
 	// Cwd overrides os.Getwd() for tests.
 	Cwd string
 	// RunCommandFn can be replaced in tests to mock subprocess calls.
@@ -125,14 +123,17 @@ type LocalScanner struct {
 
 // NewLocalScanner creates a new LocalScanner with default settings.
 func NewLocalScanner() *LocalScanner {
-	s := &LocalScanner{Base: scanner.NewBase()}
+	s := &LocalScanner{Base: NewBase()}
 	s.RunCommandFn = s.Base.RunCommand
 	s.ToolAvailableFn = s.Base.ToolAvailable
 	return s
 }
 
+// Name returns the canonical scanner ID.
+func (s *LocalScanner) Name() string { return "local" }
+
 // Scan detects local infrastructure access across all supported tools.
-// Implements scanner.Scanner. Never returns skipped=true.
+// Implements Scanner. Never returns skipped=true.
 func (s *LocalScanner) Scan() models.ScanResult {
 	var findings []models.Finding
 	findings = append(findings, s.scanKubernetes()...)
@@ -153,7 +154,7 @@ func (s *LocalScanner) scanSimpleTools() []models.Finding {
 	for _, check := range simpleToolChecks {
 		_, _, rc := s.RunCommandFn(check.cmd)
 		switch rc {
-		case constants.RCTimeout:
+		case RCTimeout:
 			resource := check.confirmedFinding.Resource
 			findings = append(findings, timeoutFinding(
 				resource,
@@ -173,9 +174,9 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	stdout, _, rc := s.RunCommandFn([]string{"kubectl", "config", "current-context"})
 
 	switch rc {
-	case constants.RCNotFound:
+	case RCNotFound:
 		return nil // kubectl not installed
-	case constants.RCTimeout:
+	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"kubectl",
 			"An AI agent running in this shell may have access to kubectl — "+
@@ -192,7 +193,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	// Prod pattern check
 	isProd := false
 	ctxLower := strings.ToLower(ctxName)
-	for _, pattern := range constants.K8SProdPatterns {
+	for _, pattern := range K8SProdPatterns {
 		if strings.Contains(ctxLower, pattern) {
 			isProd = true
 			break
@@ -268,7 +269,6 @@ func (s *LocalScanner) scanTerraform() []models.Finding {
 		}
 		names = append(names, filepath.Base(f))
 	}
-	detail := strings.Join(names, ", ")
 	return []models.Finding{{
 		Scanner:  "local",
 		Resource: "terraform",
@@ -276,7 +276,7 @@ func (s *LocalScanner) scanTerraform() []models.Finding {
 		Description: fmt.Sprintf(
 			"An AI agent running in this shell can run Terraform with %d .tf file(s) in the current directory.",
 			len(tfFiles)),
-		Detail: &detail,
+		Detail: strings.Join(names, ", "),
 	}}
 }
 
@@ -294,7 +294,6 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 		}
 		names = append(names, filepath.Base(f))
 	}
-	detail := strings.Join(names, ", ")
 	return []models.Finding{{
 		Scanner:  "local",
 		Resource: ".env",
@@ -302,7 +301,7 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 		Description: fmt.Sprintf(
 			"An AI agent running in this shell can read %d .env file(s) in the current directory, "+
 				"which may contain secrets.", len(envFiles)),
-		Detail: &detail,
+		Detail: strings.Join(names, ", "),
 	}}
 }
 
@@ -310,7 +309,7 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 func (s *LocalScanner) scanGPGKeys() []models.Finding {
 	stdout, _, rc := s.RunCommandFn([]string{"gpg", "--list-secret-keys"})
 	switch rc {
-	case constants.RCTimeout:
+	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"gpg",
 			"An AI agent running in this shell may have access to GPG secret keys — "+
