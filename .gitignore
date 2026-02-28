@@ -29,6 +29,9 @@ go.work.sum
 # env file
 .env
 
+# Local scripts (demo, scratch) — never committed
+/local/
+
 # Editor/IDE
 # .idea/
 # .vscode/
