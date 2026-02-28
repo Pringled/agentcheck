@@ -168,8 +168,8 @@ func TestMarkdownFormatter_Heading(t *testing.T) {
 	var buf bytes.Buffer
 	report := makeReport()
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "# AgentGuard Scan Report") {
-		t.Error("Markdown output missing heading '# AgentGuard Scan Report'")
+	if !strings.Contains(buf.String(), "# agentscan report") {
+		t.Error("Markdown output missing heading '# agentscan report'")
 	}
 }
 

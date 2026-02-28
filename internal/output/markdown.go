@@ -24,7 +24,7 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 
 	var sb strings.Builder
 
-	sb.WriteString("# AgentGuard Scan Report\n\n")
+	sb.WriteString("# agentscan report\n\n")
 
 	// Risk Scores section.
 	sb.WriteString("## Risk Scores\n\n")

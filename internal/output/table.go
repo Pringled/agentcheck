@@ -108,7 +108,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 	boldStyle := lipgloss.NewStyle().Bold(true)
 
 	// Title — italic, centred.
-	title := titleStyle.Render("AgentGuard Scan Results")
+	title := titleStyle.Render("agentscan results")
 	fmt.Fprintln(w, lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, title))
 
 	// Blank line between title and header (matches Rich).

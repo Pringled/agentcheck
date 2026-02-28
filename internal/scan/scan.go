@@ -1,5 +1,5 @@
 // Package scan defines the Scanner interface, Base helper, RunAll orchestrator,
-// sentinel return codes, and shared credential data used by all AgentGuard scanners.
+// sentinel return codes, and shared credential data used by all agentscan scanners.
 package scan
 
 import (
@@ -23,7 +23,7 @@ const (
 // DefaultTimeout is the default command execution timeout, matching the Python implementation.
 const DefaultTimeout = 10 * time.Second
 
-// Scanner is the interface that every AgentGuard scanner must implement.
+// Scanner is the interface that every agentscan scanner must implement.
 type Scanner interface {
 	Name() string
 	Scan() models.ScanResult

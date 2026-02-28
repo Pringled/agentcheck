@@ -1,4 +1,4 @@
-// Package scoring provides risk scoring for AgentGuard scan results.
+// Package scoring provides risk scoring for agentscan results.
 // Compute aggregates findings from scan results into Financial, Mutation,
 // and Secret Exposure risk scores.
 package scoring
