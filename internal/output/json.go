@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // jsonScore is the JSON representation of a RiskScore.

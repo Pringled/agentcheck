@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/output"
-	"github.com/Pringled/agentguard-go/internal/scoring"
+	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentscan/internal/output"
+	"github.com/Pringled/agentscan/internal/scoring"
 )
 
 // ---------------------------------------------------------------------------

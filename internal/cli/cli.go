@@ -1,4 +1,4 @@
-// Package cli wires up the agentguard command hierarchy using cobra.
+// Package cli wires up the agentscan command using cobra.
 package cli
 
 import (
@@ -8,13 +8,13 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/output"
-	"github.com/Pringled/agentguard-go/internal/scan"
-	"github.com/Pringled/agentguard-go/internal/scoring"
+	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentscan/internal/output"
+	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentscan/internal/scoring"
 )
 
-// ErrCIThresholdExceeded is returned by runScan when --ci is active and a risk
+// ErrCIThresholdExceeded is returned by the root command when --ci is active and a risk
 // score meets or exceeds the --fail-on threshold. main.go maps this to os.Exit(1).
 var ErrCIThresholdExceeded = errors.New("CI threshold exceeded")
 
@@ -48,7 +48,7 @@ func realScanRunner() models.RiskReport {
 	return scoring.Compute(scan.RunAll(allScanners))
 }
 
-// NewRootCmd returns the root cobra command for agentguard.
+// NewRootCmd returns the root cobra command for agentscan.
 func NewRootCmd(info BuildInfo) *cobra.Command {
 	return NewRootCmdWithRunner(info, realScanRunner)
 }
@@ -56,19 +56,28 @@ func NewRootCmd(info BuildInfo) *cobra.Command {
 // NewRootCmdWithRunner returns the root cobra command with a custom ScanRunner.
 // Tests use this to inject a stub that avoids real environment scans.
 func NewRootCmdWithRunner(info BuildInfo, runner ScanRunner) *cobra.Command {
+	flags := &scanFlags{}
+
 	root := &cobra.Command{
-		Use:   "agentguard",
+		Use:   "agentscan",
 		Short: "Know your blast radius before running an AI agent",
-		Long: `AgentGuard scans your current shell environment and reports what an AI agent
+		Long: `agentscan scans your current shell environment and reports what an AI agent
 could do if run right now — covering cloud IAM, API keys, local tooling,
 and Kubernetes access.
 
-Quick start: agentguard scan`,
+Quick start: agentscan`,
+		SilenceErrors: true,
+		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return cmd.Help()
+			return runScan(flags, runner, cmd.OutOrStdout())
 		},
 	}
-	root.AddCommand(newScanCmd(runner))
+
+	root.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
+	root.Flags().BoolVar(&flags.markdown, "markdown", false, "Output results as Markdown")
+	root.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any risk score is at or above the fail-on threshold")
+	root.Flags().Float64Var(&flags.failOn, "fail-on", 3.0, "Minimum score (0–10) that triggers CI failure (used with --ci)")
+
 	root.AddCommand(newVersionCmd(info))
 	return root
 }
@@ -78,27 +87,9 @@ func newVersionCmd(info BuildInfo) *cobra.Command {
 		Use:   "version",
 		Short: "Print version information",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "agentguard %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
+			fmt.Fprintf(cmd.OutOrStdout(), "agentscan %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
 		},
 	}
-}
-
-func newScanCmd(runner ScanRunner) *cobra.Command {
-	flags := &scanFlags{}
-	cmd := &cobra.Command{
-		Use:           "scan",
-		Short:         "Scan the current shell environment for AI agent risk",
-		SilenceErrors: true,
-		SilenceUsage:  true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			return runScan(flags, runner, cmd.OutOrStdout())
-		},
-	}
-	cmd.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
-	cmd.Flags().BoolVar(&flags.markdown, "markdown", false, "Output results as Markdown")
-	cmd.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any risk score is at or above the fail-on threshold")
-	cmd.Flags().Float64Var(&flags.failOn, "fail-on", 3.0, "Minimum score (0–10) that triggers CI failure (used with --ci)")
-	return cmd
 }
 
 func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {

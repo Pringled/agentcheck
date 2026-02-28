@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // credentialFile pairs a path (supporting ~ expansion) with a human-readable label.

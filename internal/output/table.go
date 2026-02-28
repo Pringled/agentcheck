@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/sys/unix"
 
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // Severity colour styles — mirror the Python Rich palette.

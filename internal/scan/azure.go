@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // azureHighRiskRoles is the set of Azure RBAC role names that represent high-risk access.

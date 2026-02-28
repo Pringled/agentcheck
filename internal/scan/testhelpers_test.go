@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentguard-go/internal/models"
-	"github.com/Pringled/agentguard-go/internal/scan"
+	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentscan/internal/scan"
 )
 
 // ---------------------------------------------------------------------------

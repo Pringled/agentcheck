@@ -1,4 +1,4 @@
-module github.com/Pringled/agentguard-go
+module github.com/Pringled/agentscan
 
 go 1.25.0
 

@@ -8,8 +8,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Pringled/agentguard-go/internal/cli"
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/cli"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // zeroScoreReport returns a RiskReport where every score is exactly 0.0.
@@ -64,11 +64,11 @@ func TestVersionCommand(t *testing.T) {
 	}
 }
 
-func TestScanCmd_MutuallyExclusiveFlags(t *testing.T) {
+func TestRootCmd_MutuallyExclusiveFlags(t *testing.T) {
 	cmd := newTestRoot()
 	var errBuf bytes.Buffer
 	cmd.SetErr(&errBuf)
-	cmd.SetArgs([]string{"scan", "--json", "--markdown"})
+	cmd.SetArgs([]string{"--json", "--markdown"})
 	err := cmd.Execute()
 	if err == nil {
 		t.Fatal("expected error for --json + --markdown, got nil")
@@ -78,7 +78,7 @@ func TestScanCmd_MutuallyExclusiveFlags(t *testing.T) {
 	}
 }
 
-func TestScanCmd_FailOnOutOfRange(t *testing.T) {
+func TestRootCmd_FailOnOutOfRange(t *testing.T) {
 	tests := []struct {
 		name  string
 		value string
@@ -89,7 +89,7 @@ func TestScanCmd_FailOnOutOfRange(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := newTestRoot()
-			cmd.SetArgs([]string{"scan", "--fail-on", tc.value})
+			cmd.SetArgs([]string{"--fail-on", tc.value})
 			err := cmd.Execute()
 			if err == nil {
 				t.Fatalf("expected error for --fail-on %s, got nil", tc.value)
@@ -101,12 +101,12 @@ func TestScanCmd_FailOnOutOfRange(t *testing.T) {
 	}
 }
 
-func TestScanCmd_FailOnBoundaryValid(t *testing.T) {
+func TestRootCmd_FailOnBoundaryValid(t *testing.T) {
 	// 0.0 and 10.0 are valid boundaries. With a zero-score stub, --fail-on 0.0 will fire
 	// the CI check, so we use --ci=false here to isolate the range-validation logic only.
 	for _, v := range []string{"0.0", "10.0"} {
 		cmd := newTestRoot()
-		cmd.SetArgs([]string{"scan", "--fail-on", v})
+		cmd.SetArgs([]string{"--fail-on", v})
 		err := cmd.Execute()
 		if err != nil && strings.Contains(err.Error(), "--fail-on must be between") {
 			t.Errorf("--fail-on %s should be valid but got range error: %v", v, err)
@@ -114,13 +114,13 @@ func TestScanCmd_FailOnBoundaryValid(t *testing.T) {
 	}
 }
 
-func TestScanCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
+func TestRootCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
 	// Stub returns scores of 10 — any non-zero --fail-on will fire.
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
 		func() models.RiskReport { return highScoreReport() },
 	)
-	cmd.SetArgs([]string{"scan", "--ci", "--fail-on", "3.0"})
+	cmd.SetArgs([]string{"--ci", "--fail-on", "3.0"})
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
 	cmd.SetErr(&errBuf)
@@ -131,19 +131,19 @@ func TestScanCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
 	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
 		t.Errorf("expected ErrCIThresholdExceeded, got: %v", err)
 	}
-	// SilenceErrors on scan cmd must suppress cobra printing the sentinel to stderr.
+	// SilenceErrors on root cmd must suppress cobra printing the sentinel to stderr.
 	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
 		t.Errorf("cobra should not print sentinel error to stderr, but got: %q", errBuf.String())
 	}
 }
 
-func TestScanCmd_CIThresholdNotExceeded_ReturnsNil(t *testing.T) {
+func TestRootCmd_CIThresholdNotExceeded_ReturnsNil(t *testing.T) {
 	// Stub returns scores of 0 — threshold of 3 must NOT fire.
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
 		func() models.RiskReport { return zeroScoreReport() },
 	)
-	cmd.SetArgs([]string{"scan", "--ci", "--fail-on", "3.0"})
+	cmd.SetArgs([]string{"--ci", "--fail-on", "3.0"})
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
 	cmd.SetErr(&errBuf)

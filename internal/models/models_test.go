@@ -3,7 +3,7 @@ package models_test
 import (
 	"testing"
 
-	"github.com/Pringled/agentguard-go/internal/models"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 func TestSeverityValues(t *testing.T) {
