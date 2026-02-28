@@ -1,6 +1,6 @@
 version: 2
 
-project_name: agentguard
+project_name: agentscan
 
 before:
   hooks:
@@ -8,9 +8,9 @@ before:
     - go mod verify
 
 builds:
-  - id: agentguard
-    main: ./cmd/agentguard
-    binary: agentguard
+  - id: agentscan
+    main: ./cmd/agentscan
+    binary: agentscan
     env:
       - CGO_ENABLED=0
     goos:
@@ -31,9 +31,9 @@ builds:
       - -X main.date={{.Date}}
 
 archives:
-  - id: agentguard
+  - id: agentscan
     builds:
-      - agentguard
+      - agentscan
     name_template: "{{ .ProjectName }}_{{ .Os }}_{{ .Arch }}"
     format_overrides:
       - goos: windows
@@ -58,17 +58,17 @@ changelog:
       - Merge branch
 
 brews:
-  - name: agentguard
+  - name: agentscan
     repository:
       owner: Pringled
       name: homebrew-tap
       # Uses HOMEBREW_TAP_TOKEN secret from GitHub Actions
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula
-    homepage: "https://github.com/Pringled/agentguard-go"
+    homepage: "https://github.com/Pringled/agentscan"
     description: "Security scanner for AI agent shell environments"
     license: "MIT"
     install: |
-      bin.install "agentguard"
+      bin.install "agentscan"
     test: |
-      system "#{bin}/agentguard", "--help"
+      system "#{bin}/agentscan", "--help"

@@ -1,4 +1,4 @@
-// Package models defines the core data structures for AgentGuard scan results and risk scoring.
+// Package models defines the core data structures for agentscan results and risk scoring.
 package models
 
 // Severity represents the risk level of a finding.
@@ -36,7 +36,7 @@ type RiskScore struct {
 	Label Severity `json:"label"`
 }
 
-// RiskReport is the top-level result of a full agentguard scan.
+// RiskReport is the top-level result of a full agentscan scan.
 type RiskReport struct {
 	ScanResults    []ScanResult `json:"scan_results"`
 	Financial      *RiskScore   `json:"financial"`
