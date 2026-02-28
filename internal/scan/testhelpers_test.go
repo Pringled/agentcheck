@@ -16,8 +16,8 @@ import (
 // If you add or remove a key in scan.go, update this count.
 func TestHighRiskEnvKeyCount(t *testing.T) {
 	const want = 45
-	if got := scan.HighRiskEnvKeyCount(); got != want {
-		t.Errorf("HighRiskEnvKeyCount = %d; want %d", got, want)
+	if got := len(scan.HighRiskEnvKeys); got != want {
+		t.Errorf("len(HighRiskEnvKeys) = %d; want %d", got, want)
 	}
 }
 
@@ -96,14 +96,4 @@ func containsAll(findings []models.Finding, want []string) bool {
 		}
 	}
 	return true
-}
-
-// sliceContainsStr reports whether s appears in the slice.
-func sliceContainsStr(slice []string, s string) bool {
-	for _, v := range slice {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }

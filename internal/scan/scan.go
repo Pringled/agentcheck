@@ -147,26 +147,8 @@ func runScanner(sc Scanner) (result models.ScanResult) {
 // Shared credential data (formerly internal/constants)
 // ---------------------------------------------------------------------------
 
-// k8sProdPatterns is the set of substrings that identify a Kubernetes context as production.
-var k8sProdPatterns = map[string]bool{
-	"prod":       true,
-	"production": true,
-	"prd":        true,
-	"live":       true,
-}
-
-// K8SProdPatterns is a pre-built, read-only slice of production-context substrings.
-// Callers must not modify the slice.
-var K8SProdPatterns = func() []string {
-	out := make([]string, 0, len(k8sProdPatterns))
-	for p := range k8sProdPatterns {
-		out = append(out, p)
-	}
-	return out
-}()
-
-// IsK8SProdPattern reports whether sub is a known production-context substring.
-func IsK8SProdPattern(sub string) bool { return k8sProdPatterns[sub] }
+// K8SProdPatterns is the set of substrings that identify a Kubernetes context as production.
+var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
 
 // highRiskEnvKeys is the exact set of environment variable names that indicate
 // high-value credentials are present in the shell. Values are NEVER read or logged —
@@ -247,9 +229,5 @@ var HighRiskEnvKeys = func() []string {
 // IsHighRiskEnvKey reports whether key is a known high-risk credential environment variable name.
 func IsHighRiskEnvKey(key string) bool { return highRiskEnvKeys[key] }
 
-// HighRiskEnvKeyCount returns the total number of high-risk env-var names.
-func HighRiskEnvKeyCount() int { return len(highRiskEnvKeys) }
-
-// strPtr returns a pointer to a copy of s. Use only for SkipReason fields
-// (which remain *string). Detail fields will be changed to plain string in Step 3.
+// strPtr returns a pointer to s.
 func strPtr(s string) *string { return &s }

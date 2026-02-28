@@ -3,6 +3,7 @@ package scan_test
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/Pringled/agentguard-go/internal/scan"
@@ -24,7 +25,7 @@ func TestAPIKeyScanner_HighRiskEnvKeysSliceContainsKnownKeys(t *testing.T) {
 		"DATABASE_URL",
 	}
 	for _, key := range known {
-		if !sliceContainsStr(scan.HighRiskEnvKeys, key) {
+		if !slices.Contains(scan.HighRiskEnvKeys, key) {
 			t.Errorf("HighRiskEnvKeys missing expected key: %q", key)
 		}
 	}
