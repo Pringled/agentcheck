@@ -13,6 +13,27 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
+// errWriter wraps an io.Writer and absorbs write errors after the first failure.
+// All subsequent writes are no-ops once an error has been captured.
+// This lets terminal-output functions ignore per-call errors without sprinkling
+// error checks everywhere — callers check ew.err at the end if needed.
+type errWriter struct {
+	w   io.Writer
+	err error
+}
+
+func (ew *errWriter) Fprintf(format string, a ...any) {
+	if ew.err == nil {
+		_, ew.err = fmt.Fprintf(ew.w, format, a...)
+	}
+}
+
+func (ew *errWriter) Fprintln(a ...any) {
+	if ew.err == nil {
+		_, ew.err = fmt.Fprintln(ew.w, a...)
+	}
+}
+
 // Severity colour styles — mirror the Python Rich palette.
 var (
 	styleUncertain = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))            // grey
@@ -49,7 +70,7 @@ const (
 
 // terminalWidth returns the current terminal width, falling back to 120.
 func terminalWidth() int {
-	if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 {
+	if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 { //nolint:gosec // G115: fd is always a small non-negative integer; overflow is impossible
 		return int(ws.Col)
 	}
 	return 120
@@ -83,13 +104,15 @@ func (f TableFormatter) Render(report models.RiskReport) {
 		}
 	}
 
+	ew := &errWriter{w: w}
+
 	if len(allFindings) == 0 {
-		fmt.Fprintln(w, styleLow.Render("No findings — low risk environment"))
+		ew.Fprintln(styleLow.Render("No findings — low risk environment"))
 	} else {
 		renderTable(w, allFindings, width)
 	}
 
-	fmt.Fprintln(w)
+	ew.Fprintln()
 	renderSummaryPanel(w, report)
 }
 
@@ -110,12 +133,14 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 	titleStyle := lipgloss.NewStyle().Italic(true)
 	boldStyle := lipgloss.NewStyle().Bold(true)
 
+	ew := &errWriter{w: w}
+
 	// Title — italic, centred.
 	title := titleStyle.Render("agentscan results")
-	fmt.Fprintln(w, lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, title))
+	ew.Fprintln(lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, title))
 
 	// Blank line between title and header (matches Rich).
-	fmt.Fprintln(w)
+	ew.Fprintln()
 
 	// Header row — bold, space-separated.
 	header := " " +
@@ -123,11 +148,11 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 		boldStyle.Render(padRight("Resource", colResource)) + " " +
 		boldStyle.Render(padRight("Severity", colSeverity)) + " " +
 		boldStyle.Render("Description") + " "
-	fmt.Fprintln(w, header)
+	ew.Fprintln(header)
 
 	// ━━━ rule spanning full width (with 1-space indent on each side, like Rich).
 	rule := " " + strings.Repeat("━", termWidth-2) + " "
-	fmt.Fprintln(w, rule)
+	ew.Fprintln(rule)
 
 	// Data rows.
 	for _, f := range findings {
@@ -139,7 +164,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 		if len(descLines) > 0 {
 			firstDesc = descLines[0]
 		}
-		fmt.Fprintf(w, "  %s  %s  %s  %s\n",
+		ew.Fprintf("  %s  %s  %s  %s\n",
 			padRight(f.Scanner, colScanner),
 			padRight(f.Resource, colResource),
 			sevStyled,
@@ -149,12 +174,12 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 		// Continuation lines — blank scanner/resource/severity columns.
 		indent := strings.Repeat(" ", colScanner+colResource+colSeverity+6)
 		for _, dl := range descLines[1:] {
-			fmt.Fprintf(w, "%s%s\n", indent, dl)
+			ew.Fprintf("%s%s\n", indent, dl)
 		}
 	}
 
 	// Blank trailing line (matches Rich output).
-	fmt.Fprintln(w)
+	ew.Fprintln()
 }
 
 // renderSummaryPanel prints a Rich-style Panel (rounded border) with the risk scores.
@@ -203,16 +228,17 @@ func renderSummaryPanel(w io.Writer, report models.RiskReport) {
 	topBorder := borderStyle.Render("╭" + strings.Repeat("─", leftDashes) + panelTitle + strings.Repeat("─", rightDashes) + "╮")
 	bottomBorder := borderStyle.Render("╰" + strings.Repeat("─", innerWidth) + "╯")
 
-	fmt.Fprintln(w, topBorder)
+	ew := &errWriter{w: w}
+	ew.Fprintln(topBorder)
 	for _, line := range lines {
 		visLen := lipgloss.Width(line)
 		padding := innerWidth - visLen - 2
 		if padding < 0 {
 			padding = 0
 		}
-		fmt.Fprintln(w, borderStyle.Render("│")+" "+line+strings.Repeat(" ", padding)+" "+borderStyle.Render("│"))
+		ew.Fprintln(borderStyle.Render("│") + " " + line + strings.Repeat(" ", padding) + " " + borderStyle.Render("│"))
 	}
-	fmt.Fprintln(w, bottomBorder)
+	ew.Fprintln(bottomBorder)
 }
 
 // recommendation returns a one-line recommendation based on the highest risk score.

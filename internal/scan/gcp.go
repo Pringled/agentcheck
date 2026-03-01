@@ -64,7 +64,7 @@ type GCPScanner struct {
 // NewGCPScanner creates a new GCPScanner with default settings.
 func NewGCPScanner() *GCPScanner {
 	s := &GCPScanner{Base: NewBase()}
-	s.RunCommandFn = s.Base.RunCommand
+	s.RunCommandFn = s.RunCommand
 	return s
 }
 

@@ -79,7 +79,7 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 		sb.WriteString("\n")
 	}
 
-	fmt.Fprint(w, sb.String())
+	fmt.Fprint(w, sb.String()) //nolint:errcheck // stdout write failure is unrecoverable
 }
 
 // markdownScoreRow returns a single Markdown table row for a risk score.

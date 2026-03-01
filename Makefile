@@ -11,15 +11,17 @@ LDFLAGS := -s -w \
 	-X main.commit=$(COMMIT) \
 	-X main.date=$(DATE)
 
-.PHONY: help build test lint tidy clean snapshot release-dry-run
+.PHONY: help build test lint lint-fix tidy clean snapshot release-dry-run hooks
 
 help:
 	@echo "Available targets:"
 	@echo "  build           — compile the binary to ./$(BINARY)"
 	@echo "  test            — run all tests with race detector"
-	@echo "  lint            — run go vet"
+	@echo "  lint            — run golangci-lint"
+	@echo "  lint-fix        — run golangci-lint with auto-fix"
 	@echo "  tidy            — tidy and verify go.mod / go.sum"
 	@echo "  clean           — remove built binary and dist/"
+	@echo "  hooks           — install pre-commit hooks (run once after clone)"
 	@echo "  snapshot        — build release archives locally (requires goreleaser)"
 	@echo "  release-dry-run — dry-run the full release (no publish)"
 
@@ -30,7 +32,10 @@ test:
 	$(GO) test -race -count=1 ./...
 
 lint:
-	$(GO) vet ./...
+	golangci-lint run ./...
+
+lint-fix:
+	golangci-lint run --fix ./...
 
 tidy:
 	$(GO) mod tidy
@@ -39,6 +44,9 @@ tidy:
 clean:
 	rm -f $(BINARY)
 	rm -rf dist/
+
+hooks:
+	pre-commit install
 
 # Build release archives locally without publishing.
 # Requires: goreleaser (brew install goreleaser)

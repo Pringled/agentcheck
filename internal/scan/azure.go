@@ -42,7 +42,7 @@ type AzureScanner struct {
 // NewAzureScanner creates a new AzureScanner with default settings.
 func NewAzureScanner() *AzureScanner {
 	s := &AzureScanner{Base: NewBase()}
-	s.RunCommandFn = s.Base.RunCommand
+	s.RunCommandFn = s.RunCommand
 	return s
 }
 

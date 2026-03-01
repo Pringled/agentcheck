@@ -87,7 +87,7 @@ func newVersionCmd(info BuildInfo) *cobra.Command {
 		Use:   "version",
 		Short: "Print version information",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "agentscan %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date)
+			fmt.Fprintf(cmd.OutOrStdout(), "agentscan %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date) //nolint:errcheck // stdout write failure is unrecoverable
 		},
 	}
 }

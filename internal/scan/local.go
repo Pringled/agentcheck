@@ -124,8 +124,8 @@ type LocalScanner struct {
 // NewLocalScanner creates a new LocalScanner with default settings.
 func NewLocalScanner() *LocalScanner {
 	s := &LocalScanner{Base: NewBase()}
-	s.RunCommandFn = s.Base.RunCommand
-	s.ToolAvailableFn = s.Base.ToolAvailable
+	s.RunCommandFn = s.RunCommand
+	s.ToolAvailableFn = s.ToolAvailable
 	return s
 }
 

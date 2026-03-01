@@ -60,7 +60,7 @@ type AWSScanner struct {
 // NewAWSScanner creates a new AWSScanner with default settings.
 func NewAWSScanner() *AWSScanner {
 	s := &AWSScanner{Base: NewBase()}
-	s.RunCommandFn = s.Base.RunCommand
+	s.RunCommandFn = s.RunCommand
 	return s
 }
 
