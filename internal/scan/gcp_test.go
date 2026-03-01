@@ -2,6 +2,7 @@ package scan_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
@@ -258,10 +259,10 @@ func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "roles/owner" {
-			if !containsStr(f.Detail, "my-project") {
+			if !strings.Contains(f.Detail, "my-project") {
 				t.Errorf("Detail should contain project name; got %q", f.Detail)
 			}
-			if !containsStr(f.Detail, "test@example.com") {
+			if !strings.Contains(f.Detail, "test@example.com") {
 				t.Errorf("Detail should contain active account; got %q", f.Detail)
 			}
 			return

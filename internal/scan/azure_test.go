@@ -3,6 +3,7 @@ package scan_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
@@ -260,10 +261,10 @@ func TestAzureScanner_DetailContainsPrincipalAndScope(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "Owner" {
-			if !containsStr(f.Detail, "alice@example.com") {
+			if !strings.Contains(f.Detail, "alice@example.com") {
 				t.Errorf("Detail should contain principal name; got %q", f.Detail)
 			}
-			if !containsStr(f.Detail, "/subscriptions/sub-id-123") {
+			if !strings.Contains(f.Detail, "/subscriptions/sub-id-123") {
 				t.Errorf("Detail should contain scope; got %q", f.Detail)
 			}
 			return

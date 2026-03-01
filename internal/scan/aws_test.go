@@ -3,6 +3,7 @@ package scan_test
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
@@ -230,7 +231,7 @@ func TestAWSScanner_DetailContainsARN(t *testing.T) {
 	result := s.Scan()
 	for _, f := range result.Findings {
 		if f.Resource == "AdministratorAccess" {
-			if !containsStr(f.Detail, arn) {
+			if !strings.Contains(f.Detail, arn) {
 				t.Errorf("Detail does not contain ARN %q; got %q", arn, f.Detail)
 			}
 			return

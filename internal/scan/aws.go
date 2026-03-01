@@ -73,18 +73,18 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	// Step 1: Detect identity
 	stdout, _, rc := s.RunCommandFn([]string{"aws", "sts", "get-caller-identity", "--output", "json"})
 	if rc == RCNotFound {
-		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws CLI not installed")}
+		return skipped("aws", "aws CLI not installed")
 	}
 	if rc == RCTimeout {
-		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws: get-caller-identity timed out")}
+		return skipped("aws", "aws: get-caller-identity timed out")
 	}
 	if rc != 0 {
-		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws: not configured or authenticated")}
+		return skipped("aws", "aws: not configured or authenticated")
 	}
 
 	var identity awsCallerIdentity
 	if err := json.Unmarshal([]byte(stdout), &identity); err != nil {
-		return models.ScanResult{ScannerName: "aws", Skipped: true, SkipReason: strPtr("aws: output parse error")}
+		return skipped("aws", "aws: output parse error")
 	}
 
 	arn := identity.Arn

@@ -88,11 +88,6 @@ func contains(findings []models.Finding, resource string) bool {
 	return false
 }
 
-// containsStr reports whether sub appears in s.
-func containsStr(s, sub string) bool {
-	return strings.Contains(s, sub)
-}
-
 // containsAll reports whether every resource in want appears in findings.
 func containsAll(findings []models.Finding, want []string) bool {
 	for _, r := range want {

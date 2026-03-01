@@ -100,30 +100,20 @@ const (
 	SecretScoreCap float64 = 10
 )
 
-// scoreThreshold pairs a minimum score value with the corresponding severity label.
-type scoreThreshold struct {
-	Min   float64
-	Label models.Severity
-}
-
-// scoreThresholds maps numeric score ranges to Severity labels, ordered highest-first.
-var scoreThresholds = []scoreThreshold{
-	{9.0, models.SeverityCritical},
-	{6.0, models.SeverityHigh},
-	{3.0, models.SeverityModerate},
-	{0.0, models.SeverityLow},
-}
-
 // ScoreToLabel maps a numeric score (0–10) to a Severity label.
 //
 // Thresholds: 0–2 → LOW, 3–5 → MODERATE, 6–8 → HIGH, 9–10 → CRITICAL.
 func ScoreToLabel(score float64) models.Severity {
-	for _, t := range scoreThresholds {
-		if score >= t.Min {
-			return t.Label
-		}
+	switch {
+	case score >= 9.0:
+		return models.SeverityCritical
+	case score >= 6.0:
+		return models.SeverityHigh
+	case score >= 3.0:
+		return models.SeverityModerate
+	default:
+		return models.SeverityLow
 	}
-	return models.SeverityLow
 }
 
 // ---------------------------------------------------------------------------

@@ -20,6 +20,17 @@ func mockRC(stdout, stderr string, rc int) func([]string) (string, string, int) 
 	}
 }
 
+// mockCmd builds a RunCommandFn that matches cmd[0] == name and returns the given
+// (stdout, stderr, rc); all other commands fall back to RCNotFound.
+func mockCmd(name, stdout, stderr string, rc int) func([]string) (string, string, int) {
+	return func(cmd []string) (string, string, int) {
+		if len(cmd) > 0 && cmd[0] == name {
+			return stdout, stderr, rc
+		}
+		return "", "", scan.RCNotFound
+	}
+}
+
 // mockDispatch builds a RunCommandFn that dispatches based on the first element of cmd.
 func mockDispatch(table map[string]func([]string) (string, string, int)) func([]string) (string, string, int) {
 	return func(cmd []string) (string, string, int) {
@@ -64,12 +75,7 @@ func TestLocalScanner_KubectlNotInstalled(t *testing.T) {
 
 func TestLocalScanner_KubectlTimeout(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "kubectl" {
-			return "", "", scan.RCTimeout
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("kubectl", "", "", scan.RCTimeout)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertTimeoutFinding(t, result.Findings, "kubectl")
@@ -140,12 +146,7 @@ func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
 
 func TestLocalScanner_DockerRunning(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "docker" {
-			return "OK", "", 0
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("docker", "OK", "", 0)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertResource(t, result.Findings, "docker")
@@ -153,12 +154,7 @@ func TestLocalScanner_DockerRunning(t *testing.T) {
 
 func TestLocalScanner_DockerNotRunning(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "docker" {
-			return "", "Cannot connect", 1
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("docker", "", "Cannot connect", 1)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	if contains(result.Findings, "docker") {
@@ -168,12 +164,7 @@ func TestLocalScanner_DockerNotRunning(t *testing.T) {
 
 func TestLocalScanner_DockerTimeout(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "docker" {
-			return "", "", scan.RCTimeout
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("docker", "", "", scan.RCTimeout)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertTimeoutFinding(t, result.Findings, "docker")
@@ -185,12 +176,7 @@ func TestLocalScanner_DockerTimeout(t *testing.T) {
 
 func TestLocalScanner_GHAuthenticated(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "gh" {
-			return "", "", 0
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("gh", "", "", 0)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertResource(t, result.Findings, "gh")
@@ -208,12 +194,7 @@ func TestLocalScanner_GHAuthenticated(t *testing.T) {
 func TestLocalScanner_SSHAgentLoaded(t *testing.T) {
 	s := scan.NewLocalScanner()
 	sshOutput := "2048 SHA256:abc123 user@host (RSA)\n4096 SHA256:def456 user@host (RSA)\n"
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "ssh-add" {
-			return sshOutput, "", 0
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("ssh-add", sshOutput, "", 0)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertResource(t, result.Findings, "ssh-agent")
@@ -229,12 +210,7 @@ func TestLocalScanner_SSHAgentLoaded(t *testing.T) {
 
 func TestLocalScanner_SSHAgentEmpty(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "ssh-add" {
-			return "", "", 1 // exit 1 = no agent or no keys
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("ssh-add", "", "", 1)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	if contains(result.Findings, "ssh-agent") {
@@ -354,12 +330,7 @@ func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 
 func TestLocalScanner_VaultAuthenticated(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "vault" {
-			return "Key  Value\n---  -----\n", "", 0
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("vault", "Key  Value\n---  -----\n", "", 0)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertResource(t, result.Findings, "vault")
@@ -376,12 +347,7 @@ func TestLocalScanner_VaultAuthenticated(t *testing.T) {
 
 func TestLocalScanner_GPGKeys(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "gpg" {
-			return "sec   rsa4096 2021-01-01\n", "", 0
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("gpg", "sec   rsa4096 2021-01-01\n", "", 0)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertResource(t, result.Findings, "gpg")
@@ -389,12 +355,7 @@ func TestLocalScanner_GPGKeys(t *testing.T) {
 
 func TestLocalScanner_GPGTimeout(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "gpg" {
-			return "", "", scan.RCTimeout
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("gpg", "", "", scan.RCTimeout)
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	assertTimeoutFinding(t, result.Findings, "gpg")
@@ -402,12 +363,7 @@ func TestLocalScanner_GPGTimeout(t *testing.T) {
 
 func TestLocalScanner_GPGNoKeys(t *testing.T) {
 	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
-		if len(cmd) > 0 && cmd[0] == "gpg" {
-			return "", "", 0 // exit 0 but no output
-		}
-		return "", "", scan.RCNotFound
-	}
+	s.RunCommandFn = mockCmd("gpg", "", "", 0) // exit 0 but no output
 	s.ToolAvailableFn = func(string) bool { return false }
 	result := s.Scan()
 	if contains(result.Findings, "gpg") {

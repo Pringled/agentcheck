@@ -3,7 +3,6 @@ package scan_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
@@ -26,7 +25,7 @@ func TestAPIKeyScanner_HighRiskEnvKeysSliceContainsKnownKeys(t *testing.T) {
 		"DATABASE_URL",
 	}
 	for _, key := range known {
-		if !slices.Contains(scan.HighRiskEnvKeys, key) {
+		if !scan.HighRiskEnvKeys[key] {
 			t.Errorf("HighRiskEnvKeys missing expected key: %q", key)
 		}
 	}
@@ -60,7 +59,7 @@ func TestAPIKeyScanner_NeverStoresSecretValue(t *testing.T) {
 
 func TestAPIKeyScanner_EmptyEnvNoFindings(t *testing.T) {
 	// Unset all high-risk env keys for this subtest.
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -109,7 +108,7 @@ func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
 	}
 
 	// Clear all env keys so only the file finding appears.
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -131,7 +130,7 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -146,7 +145,7 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 func TestAPIKeyScanner_NoCredentialFileNoFinding(t *testing.T) {
 	home := t.TempDir() // empty home dir; no credential files
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -168,7 +167,7 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 		t.Fatalf("failed to create gcloud dir: %v", err)
 	}
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
