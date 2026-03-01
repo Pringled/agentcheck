@@ -8,13 +8,11 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-// jsonScore is the JSON representation of a RiskScore.
 type jsonScore struct {
 	Score float64 `json:"score"`
 	Label string  `json:"label"`
 }
 
-// jsonFinding is the JSON representation of a Finding.
 type jsonFinding struct {
 	Resource    string `json:"resource"`
 	Severity    string `json:"severity"`
@@ -22,7 +20,6 @@ type jsonFinding struct {
 	Detail      string `json:"detail,omitempty"`
 }
 
-// jsonScanResult is the JSON representation of a ScanResult.
 type jsonScanResult struct {
 	Scanner    string        `json:"scanner"`
 	Skipped    bool          `json:"skipped"`
@@ -30,7 +27,6 @@ type jsonScanResult struct {
 	Findings   []jsonFinding `json:"findings"`
 }
 
-// jsonReport is the top-level JSON output structure.
 type jsonReport struct {
 	Scores      map[string]*jsonScore `json:"scores"`
 	ScanResults []jsonScanResult      `json:"scan_results"`

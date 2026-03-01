@@ -1,6 +1,4 @@
 // Package scoring provides risk scoring for agentscan results.
-// Compute aggregates findings from scan results into Financial, Mutation,
-// and Secret Exposure risk scores.
 package scoring
 
 import (
@@ -37,6 +35,7 @@ var financialWeights = map[string]float64{
 	"MISTRAL_API_KEY":     2,
 	"REPLICATE_API_KEY":   2,
 	"HUGGINGFACE_TOKEN":   2,
+	"HF_TOKEN":            2, // Hugging Face canonical short name
 	"TOGETHER_API_KEY":    2,
 	"GROQ_API_KEY":        2,
 	"VOYAGE_API_KEY":      2,

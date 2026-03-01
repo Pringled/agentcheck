@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/scan"
@@ -197,23 +198,11 @@ func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "GITHUB_TOKEN" {
-			if !containsStr(f.Description, "GITHUB_TOKEN") {
+			if !strings.Contains(f.Description, "GITHUB_TOKEN") {
 				t.Errorf("description should mention key name GITHUB_TOKEN; got: %q", f.Description)
 			}
 			return
 		}
 	}
 	t.Error("no finding for GITHUB_TOKEN")
-}
-
-// containsStr is a package-local helper (avoids conflict with the slice helper).
-func containsStr(s, sub string) bool {
-	return len(s) >= len(sub) && func() bool {
-		for i := 0; i <= len(s)-len(sub); i++ {
-			if s[i:i+len(sub)] == sub {
-				return true
-			}
-		}
-		return false
-	}()
 }

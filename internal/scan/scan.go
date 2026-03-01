@@ -161,6 +161,7 @@ var highRiskEnvKeys = map[string]bool{
 	"MISTRAL_API_KEY":     true,
 	"REPLICATE_API_KEY":   true,
 	"HUGGINGFACE_TOKEN":   true,
+	"HF_TOKEN":            true, // Hugging Face canonical short name (used by huggingface-hub)
 	"TOGETHER_API_KEY":    true,
 	"GROQ_API_KEY":        true,
 	"VOYAGE_API_KEY":      true,

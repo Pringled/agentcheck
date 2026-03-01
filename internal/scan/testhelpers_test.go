@@ -15,7 +15,7 @@ import (
 // TestHighRiskEnvKeyCount guards the exact count of high-risk env-var names.
 // If you add or remove a key in scan.go, update this count.
 func TestHighRiskEnvKeyCount(t *testing.T) {
-	const want = 45
+	const want = 46
 	if got := len(scan.HighRiskEnvKeys); got != want {
 		t.Errorf("len(HighRiskEnvKeys) = %d; want %d", got, want)
 	}
@@ -86,6 +86,11 @@ func contains(findings []models.Finding, resource string) bool {
 		}
 	}
 	return false
+}
+
+// containsStr reports whether sub appears in s.
+func containsStr(s, sub string) bool {
+	return strings.Contains(s, sub)
 }
 
 // containsAll reports whether every resource in want appears in findings.
