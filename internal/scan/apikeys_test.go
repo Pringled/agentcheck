@@ -58,23 +58,21 @@ func TestAPIKeyScanner_NeverStoresSecretValue(t *testing.T) {
 }
 
 func TestAPIKeyScanner_EmptyEnvNoFindings(t *testing.T) {
-	// Unset all high-risk env keys for this subtest.
+	// Unset all high-risk env keys and use an empty temp home dir so we can
+	// assert zero findings cleanly without interference from the test runner's
+	// real credential files.
 	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
-	s := &scan.APIKeyScanner{HomeDir: "/nonexistent-home-path-xyz"}
+	s := &scan.APIKeyScanner{HomeDir: t.TempDir()}
 	result := s.Scan()
 
 	if result.Skipped {
 		t.Error("APIKeyScanner must never return skipped=true")
 	}
-	// No env-key findings expected (credential file findings may still appear
-	// on the test runner's system, but with a non-existent HomeDir they won't).
-	for _, f := range result.Findings {
-		if f.Resource == "OPENAI_API_KEY" || f.Resource == "STRIPE_SECRET_KEY" {
-			t.Errorf("unexpected high-risk key finding for cleared env: %q", f.Resource)
-		}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings with no env keys and empty home dir, got %d: %v", len(result.Findings), resourceSet(result.Findings))
 	}
 }
 
@@ -180,14 +178,6 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 // ---------------------------------------------------------------------------
 // APIKeyScanner — never skipped
 // ---------------------------------------------------------------------------
-
-func TestAPIKeyScanner_NeverSkipped(t *testing.T) {
-	s := scan.NewAPIKeyScanner()
-	result := s.Scan()
-	if result.Skipped {
-		t.Error("APIKeyScanner.Scan() must never return skipped=true")
-	}
-}
 
 func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "ghp_testtoken")

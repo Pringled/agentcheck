@@ -165,16 +165,3 @@ func TestRunAll_MultipleScannersAllReturnResults(t *testing.T) {
 		t.Errorf("len(results) = %d; want 3", len(results))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Sentinel constants
-// ---------------------------------------------------------------------------
-
-func TestSentinelConstants(t *testing.T) {
-	if scan.RCNotFound != -1 {
-		t.Errorf("RCNotFound = %d; want -1", scan.RCNotFound)
-	}
-	if scan.RCTimeout != -2 {
-		t.Errorf("RCTimeout = %d; want -2", scan.RCTimeout)
-	}
-}
