@@ -11,10 +11,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scoring"
 )
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 func makeReport(findings ...models.Finding) models.RiskReport {
 	var results []models.ScanResult
 	if len(findings) > 0 {
@@ -44,10 +40,6 @@ func renderJSON(t *testing.T, report models.RiskReport) []byte {
 	}
 	return buf.Bytes()
 }
-
-// ---------------------------------------------------------------------------
-// JSON formatter
-// ---------------------------------------------------------------------------
 
 func TestJSONFormatter_TopLevelKeys(t *testing.T) {
 	raw := renderJSON(t, makeReport())
@@ -147,10 +139,6 @@ func TestJSONFormatter_NoANSICodes(t *testing.T) {
 		t.Error("JSON output must not contain ANSI escape codes")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Markdown formatter
-// ---------------------------------------------------------------------------
 
 func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
 	var buf bytes.Buffer
@@ -253,10 +241,6 @@ func TestMarkdownFormatter_EscapesPipeInResource(t *testing.T) {
 		t.Error("pipe characters in resource must be escaped as \\| in Markdown")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// Table formatter (smoke tests: visual output; no ANSI check since color.NoColor may be off)
-// ---------------------------------------------------------------------------
 
 func TestTableFormatter_NoFindings(t *testing.T) {
 	var buf bytes.Buffer

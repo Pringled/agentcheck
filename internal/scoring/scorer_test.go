@@ -7,10 +7,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scoring"
 )
 
-// ---------------------------------------------------------------------------
-// Helper factories
-// ---------------------------------------------------------------------------
-
 func finding(resource, scannerName string) models.Finding {
 	return models.Finding{
 		Scanner:     scannerName,
@@ -31,10 +27,6 @@ func apiKeyFinding(resource string) models.Finding {
 func apiKeyResult(findings []models.Finding) models.ScanResult {
 	return result(findings, "api_keys")
 }
-
-// ---------------------------------------------------------------------------
-// RISK-01: Basic structure
-// ---------------------------------------------------------------------------
 
 func TestCompute_EmptyReturnsAllThreeScores(t *testing.T) {
 	report := scoring.Compute(nil)
@@ -68,10 +60,6 @@ func TestCompute_ReturnsScanResultsUnchanged(t *testing.T) {
 		t.Errorf("ScanResults[0].ScannerName = %q; want %q", report.ScanResults[0].ScannerName, sr.ScannerName)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// RISK-02: Financial score
-// ---------------------------------------------------------------------------
 
 func TestFinancial_Weights(t *testing.T) {
 	cases := []struct {
@@ -110,10 +98,6 @@ func TestFinancial_ScoreCappedAt10(t *testing.T) {
 		t.Errorf("Financial.Score = %v; want 10.0", report.Financial.Score)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// RISK-03: Mutation score
-// ---------------------------------------------------------------------------
 
 func TestMutation_Weights(t *testing.T) {
 	cases := []struct {
@@ -161,10 +145,6 @@ func TestMutation_ScoreCappedAt10(t *testing.T) {
 		t.Errorf("Mutation.Score = %v; want 10.0", report.Mutation.Score)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// RISK-04: Secret Exposure score
-// ---------------------------------------------------------------------------
 
 func TestSecretExposure_SingleValues(t *testing.T) {
 	cases := []struct {
@@ -271,10 +251,6 @@ func TestSecretExposure_DeduplicatesAcrossScanners(t *testing.T) {
 		t.Errorf("SecretExposure.Score = %v; want 2.0 (deduplicated)", report.SecretExposure.Score)
 	}
 }
-
-// ---------------------------------------------------------------------------
-// RISK-05: Severity label boundaries via ScoreToLabel
-// ---------------------------------------------------------------------------
 
 func TestSeverityLabelBoundaries(t *testing.T) {
 	cases := []struct {
