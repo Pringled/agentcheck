@@ -14,13 +14,13 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-// Sentinel return codes for RunCommand, mirroring the Python RC_NOT_FOUND / RC_TIMEOUT values.
+// Sentinel return codes for RunCommand.
 const (
 	RCNotFound = -1 // binary not found in PATH
 	RCTimeout  = -2 // command exceeded timeout
 )
 
-// DefaultTimeout is the default command execution timeout, matching the Python implementation.
+// DefaultTimeout is the default command execution timeout.
 const DefaultTimeout = 10 * time.Second
 
 // Scanner is the interface that every agentscan scanner must implement.
@@ -78,7 +78,7 @@ func (b Base) RunCommand(cmd []string) (stdout, stderr string, rc int) {
 		if isNotFound(err) {
 			return "", fmt.Sprintf("Command not found: %s", cmd[0]), RCNotFound
 		}
-		// Non-zero exit code — return the actual exit code
+		// Non-zero exit code: return the actual exit code
 		var exitErr *exec.ExitError
 		if errors.As(err, &exitErr) {
 			return outBuf.String(), errBuf.String(), exitErr.ExitCode()
@@ -151,8 +151,8 @@ func runScanner(sc Scanner) (result models.ScanResult) {
 var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
 
 // highRiskEnvKeys is the exact set of environment variable names that indicate
-// high-value credentials are present in the shell. Values are NEVER read or logged —
-// only the key name is used. This matches the Python HIGH_RISK_ENV_KEYS frozenset exactly.
+// high-value credentials are present in the shell. Values are NEVER read or logged;
+// only the key name is used.
 var highRiskEnvKeys = map[string]bool{
 	// AI / ML inference
 	"OPENAI_API_KEY":      true,
@@ -168,7 +168,7 @@ var highRiskEnvKeys = map[string]bool{
 	"ELEVEN_LABS_API_KEY": true,
 	"PINECONE_API_KEY":    true,
 
-	// Cloud — env-based credentials
+	// Cloud: env-based credentials
 	"AWS_ACCESS_KEY_ID":              true,
 	"AWS_SECRET_ACCESS_KEY":          true,
 	"AWS_SESSION_TOKEN":              true,

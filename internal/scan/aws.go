@@ -94,7 +94,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	}
 	identityType, name := ParseARN(arn)
 
-	// Step 2: Root account is automatically CRITICAL — no IAM call needed
+	// Step 2: Root account is automatically CRITICAL; no IAM call needed.
 	if identityType == "root" {
 		return models.ScanResult{
 			ScannerName: "aws",
@@ -103,8 +103,8 @@ func (s *AWSScanner) Scan() models.ScanResult {
 					Scanner:  "aws",
 					Resource: "root",
 					Severity: models.SeverityCritical,
-					Description: "An AI agent running in this shell has AWS root account access — " +
-						"full, unrestricted access to all resources.",
+					Description: "An AI agent running in this shell has AWS root account access, " +
+						"giving full, unrestricted access to all resources.",
 					Detail: fmt.Sprintf("Account: %s", account),
 				},
 			},

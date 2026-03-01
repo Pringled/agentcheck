@@ -27,7 +27,7 @@ func main() {
 			// Root cmd has SilenceErrors set so cobra won't print this; do it ourselves.
 			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		}
-		// ErrCIThresholdExceeded is a silent, expected exit — output already rendered.
+		// ErrCIThresholdExceeded is a silent, expected exit; output already rendered.
 		os.Exit(1)
 	}
 }

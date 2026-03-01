@@ -273,7 +273,7 @@ func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
 }
 
 // ---------------------------------------------------------------------------
-// Table formatter (smoke tests — visual output; no ANSI check since color.NoColor may be off)
+// Table formatter (smoke tests: visual output; no ANSI check since color.NoColor may be off)
 // ---------------------------------------------------------------------------
 
 func TestTableFormatter_NoFindings(t *testing.T) {

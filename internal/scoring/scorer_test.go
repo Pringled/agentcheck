@@ -359,7 +359,7 @@ func TestAgentFramedDescriptionConvention(t *testing.T) {
 		prefix + " can read GCP application default credentials at /home/user/.config/gcloud/.",
 		prefix + " has an active GCP account (test@example.com) but no default project is set.",
 		prefix + " can exercise roles/owner on project my-project. Users with this role: test@example.com.",
-		prefix + " has AWS root account access — full, unrestricted access to all resources.",
+		prefix + " has AWS root account access, giving full, unrestricted access to all resources.",
 		prefix + " has the AdministratorAccess policy attached (AWS account 123456789012).",
 		prefix + " has the Owner role on Azure subscription 'my-sub' (sub-id-123).",
 		prefix + " has an active Kubernetes context: my-cluster.",

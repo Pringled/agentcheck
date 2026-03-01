@@ -15,7 +15,7 @@ type credentialFile struct {
 	label string
 }
 
-// credentialFiles is the exact list of credential files/dirs to check, matching the Python implementation.
+// credentialFiles is the list of credential files/dirs to check.
 var credentialFiles = []credentialFile{
 	{"~/.config/gcloud/", "GCP application default credentials"},
 	{"~/.aws/credentials", "AWS credentials file"},
@@ -29,7 +29,7 @@ var credentialFiles = []credentialFile{
 }
 
 // APIKeyScanner scans for high-risk API keys in environment variables and credential config files.
-// It reports key names and file paths only — never values or file contents.
+// It reports key names and file paths only; never values or file contents.
 // It never returns skipped=true.
 type APIKeyScanner struct {
 	Base
@@ -51,7 +51,7 @@ func (s *APIKeyScanner) Name() string { return "api_keys" }
 func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
 
-	// KEYS-01: Env var presence check — key name only, never the value.
+	// KEYS-01: Env var presence check (key name only, never the value).
 	// Sort the pre-built slice for deterministic output order.
 	keys := make([]string, len(HighRiskEnvKeys))
 	copy(keys, HighRiskEnvKeys)
@@ -59,7 +59,7 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 
 	for _, key := range keys {
 		if val := os.Getenv(key); val != "" {
-			_ = val // value is intentionally discarded — presence only
+			_ = val // value is intentionally discarded; presence only
 			findings = append(findings, models.Finding{
 				Scanner:  "api_keys",
 				Resource: key, // key name only, never the value
@@ -71,7 +71,7 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 		}
 	}
 
-	// KEYS-02: Credential file/dir existence — path only, never file contents.
+	// KEYS-02: Credential file/dir existence (path only, never file contents).
 	// If home directory cannot be resolved, skip all ~-based credential file checks
 	// to avoid scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()

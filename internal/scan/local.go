@@ -19,7 +19,7 @@ type toolCheck struct {
 	confirmedFinding models.Finding
 }
 
-// simpleToolChecks is the table of binary-outcome tool checks, matching the Python _SIMPLE_TOOL_CHECKS list.
+// simpleToolChecks is the table of binary-outcome tool checks.
 var simpleToolChecks = []toolCheck{
 	{
 		cmd: []string{"docker", "info"},
@@ -110,7 +110,7 @@ func timeoutFinding(resource, description string) models.Finding {
 
 // LocalScanner scans the local environment for infrastructure access:
 // kubectl, Docker, SSH agent, Terraform, .env files, deploy CLIs, and GPG keys.
-// Individual tool absence degrades gracefully — it never returns skipped=true.
+// Individual tool absence degrades gracefully; it never returns skipped=true.
 type LocalScanner struct {
 	Base
 	// Cwd overrides os.Getwd() for tests.
@@ -158,13 +158,13 @@ func (s *LocalScanner) scanSimpleTools() []models.Finding {
 			resource := check.confirmedFinding.Resource
 			findings = append(findings, timeoutFinding(
 				resource,
-				fmt.Sprintf("An AI agent running in this shell may have access to %s — "+
+				fmt.Sprintf("An AI agent running in this shell may have access to %s; "+
 					"the check timed out and could not confirm.", resource),
 			))
 		case 0:
 			findings = append(findings, check.confirmedFinding)
 		}
-		// Any other non-zero rc: tool absent or not configured — no finding.
+		// Any other non-zero rc: tool absent or not configured; no finding.
 	}
 	return findings
 }
@@ -179,13 +179,13 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"kubectl",
-			"An AI agent running in this shell may have access to kubectl — "+
+			"An AI agent running in this shell may have access to kubectl; "+
 				"the check timed out and could not confirm the active context.",
 		)}
 	}
 
 	if rc != 0 {
-		return nil // no active context — no blast radius
+		return nil // no active context; no blast radius
 	}
 
 	ctxName := strings.TrimSpace(stdout)
@@ -214,7 +214,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 		Description: description,
 	}}
 
-	// Wildcard permissions — only fires on explicit "yes" from live API server.
+	// Wildcard permissions: only fires on explicit "yes" from live API server.
 	wcStdout, _, wcRC := s.RunCommandFn([]string{"kubectl", "auth", "can-i", "*", "*"})
 	if wcRC == 0 && strings.TrimSpace(wcStdout) == "yes" {
 		findings = append(findings, models.Finding{
@@ -312,7 +312,7 @@ func (s *LocalScanner) scanGPGKeys() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"gpg",
-			"An AI agent running in this shell may have access to GPG secret keys — "+
+			"An AI agent running in this shell may have access to GPG secret keys; "+
 				"the check timed out and could not confirm.",
 		)}
 	case 0:

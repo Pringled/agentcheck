@@ -205,7 +205,7 @@ func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 }
 
 func TestAzureScanner_FallbackFilterNonMatchingUser(t *testing.T) {
-	// object-ID fails and only "other" has Owner — alice should see no Owner finding.
+	// object-ID fails and only "other" has Owner; alice should see no Owner finding.
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
 	roles := azureRolesJSON([]azureRolePayload{
 		{RoleDefinitionName: "Owner", Scope: "/subscriptions/sub-id-123", PrincipalName: "other@example.com"},

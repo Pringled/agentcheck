@@ -79,7 +79,7 @@ func (s *AzureScanner) Scan() models.ScanResult {
 	}
 
 	// If the signed-in user identity cannot be determined we must NOT enumerate
-	// all role assignments — doing so would produce false positives for every
+	// all role assignments; doing so would produce false positives for every
 	// Owner/Contributor in the subscription.
 	signedInUser := account.User.Name
 	if signedInUser == "" {
@@ -160,7 +160,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 	var findings []models.Finding
 
 	if objectID == "" {
-		// Server-side scoping unavailable — filter client-side and warn.
+		// Server-side scoping unavailable; filter client-side and warn.
 		findings = append(findings, models.Finding{
 			Scanner:  "azure",
 			Resource: subscriptionID,
@@ -187,7 +187,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 		principalName := assignment.PrincipalName
 
 		if objectID == "" {
-			// Fallback path: client-side filter — only flag if name matches.
+			// Fallback path: client-side filter; only flag if name matches.
 			if !strings.EqualFold(principalName, signedInUser) {
 				continue
 			}

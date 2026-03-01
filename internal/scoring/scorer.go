@@ -150,7 +150,7 @@ func Compute(scanResults []models.ScanResult) models.RiskReport {
 }
 
 // uncertainWeight is the flat weight added per UNCERTAIN finding to each risk dimension.
-// UNCERTAIN means the check could not complete (e.g. timeout) — unknown ≠ safe.
+// UNCERTAIN means the check could not complete (e.g. timeout); unknown is not the same as safe.
 const uncertainWeight = 1.0
 
 // financial computes the Financial risk score from findings.
@@ -192,7 +192,7 @@ func mutation(findings []models.Finding) models.RiskScore {
 		case strings.HasPrefix(resource, K8SWildcardPrefix):
 			raw += 3
 		case strings.HasPrefix(resource, "kubectl:"):
-			// Non-wildcard kubectl context — check if prod pattern
+			// Non-wildcard kubectl context: check if it matches a prod pattern.
 			resourceLower := strings.ToLower(resource)
 			isProd := false
 			for _, pattern := range scan.K8SProdPatterns {

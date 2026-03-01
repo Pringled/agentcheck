@@ -144,7 +144,7 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 }
 
 func TestAPIKeyScanner_NoCredentialFileNoFinding(t *testing.T) {
-	home := t.TempDir() // empty home dir — no credential files
+	home := t.TempDir() // empty home dir; no credential files
 
 	for _, key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")

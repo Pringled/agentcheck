@@ -62,7 +62,7 @@ func NewRootCmdWithRunner(info BuildInfo, runner ScanRunner) *cobra.Command {
 		Use:   "agentscan",
 		Short: "Know your blast radius before running an AI agent",
 		Long: `agentscan scans your current shell environment and reports what an AI agent
-could do if run right now — covering cloud IAM, API keys, local tooling,
+could do if run right now, covering cloud IAM, API keys, local tooling,
 and Kubernetes access.
 
 Quick start: agentscan`,

@@ -60,7 +60,7 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 	}
 	sb.WriteString("\n")
 
-	// Skipped scanners section — only if any were skipped.
+	// Skipped scanners section, only if any were skipped.
 	var skipped []models.ScanResult
 	for _, r := range report.ScanResults {
 		if r.Skipped {

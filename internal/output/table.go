@@ -16,7 +16,7 @@ import (
 // errWriter wraps an io.Writer and absorbs write errors after the first failure.
 // All subsequent writes are no-ops once an error has been captured.
 // This lets terminal-output functions ignore per-call errors without sprinkling
-// error checks everywhere — callers check ew.err at the end if needed.
+// error checks everywhere; callers check ew.err at the end if needed.
 type errWriter struct {
 	w   io.Writer
 	err error
@@ -34,7 +34,7 @@ func (ew *errWriter) Fprintln(a ...any) {
 	}
 }
 
-// Severity colour styles — mirror the Python Rich palette.
+// Severity colour styles.
 var (
 	styleUncertain = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))            // grey
 	styleLow       = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))            // green
@@ -61,7 +61,7 @@ func severityStyle(s models.Severity) lipgloss.Style {
 	}
 }
 
-// Column widths match Python Rich's fixed column definitions.
+// Column widths for the fixed-width scanner, resource, and severity columns.
 const (
 	colScanner  = 20
 	colResource = 30
@@ -107,7 +107,7 @@ func (f TableFormatter) Render(report models.RiskReport) {
 	ew := &errWriter{w: w}
 
 	if len(allFindings) == 0 {
-		ew.Fprintln(styleLow.Render("No findings — low risk environment"))
+		ew.Fprintln(styleLow.Render("No findings; low risk environment"))
 	} else {
 		renderTable(w, allFindings, width)
 	}
@@ -116,13 +116,11 @@ func (f TableFormatter) Render(report models.RiskReport) {
 	renderSummaryPanel(w, report)
 }
 
-// renderTable prints findings in the Rich SIMPLE_HEAVY style:
-// italic centred title, blank line, bold header, ━━━ rule, space-separated rows
-// with word-wrapped description column.
+// renderTable prints findings as an italic centred title, blank line, bold header,
+// ━━━ rule, and space-separated rows with a word-wrapped description column.
 func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 	// Description column fills whatever is left after fixed columns + spacing.
-	// spacing: 2 leading spaces + (3 cols × 1 space gap between) = 5 chars inter-col + 1 trailing space
-	// Python layout: " " + col + " " + col + " " + col + " " + desc + " "
+	// Layout: " " + col + " " + col + " " + col + " " + desc + " "
 	// which is: 1 + colScanner + 1 + 1 + colResource + 1 + 1 + colSeverity + 1 + 1 + desc + 1
 	fixedWidth := 1 + colScanner + 2 + colResource + 2 + colSeverity + 2 + 1
 	descWidth := termWidth - fixedWidth
@@ -135,14 +133,14 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 
 	ew := &errWriter{w: w}
 
-	// Title — italic, centred.
+	// Title: italic, centred.
 	title := titleStyle.Render("agentscan results")
 	ew.Fprintln(lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, title))
 
-	// Blank line between title and header (matches Rich).
+	// Blank line between title and header.
 	ew.Fprintln()
 
-	// Header row — bold, space-separated.
+	// Header row: bold, space-separated.
 	header := " " +
 		boldStyle.Render(padRight("Scanner", colScanner)) + " " +
 		boldStyle.Render(padRight("Resource", colResource)) + " " +
@@ -150,7 +148,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 		boldStyle.Render("Description") + " "
 	ew.Fprintln(header)
 
-	// ━━━ rule spanning full width (with 1-space indent on each side, like Rich).
+	// ━━━ rule spanning full width (1-space indent on each side).
 	rule := " " + strings.Repeat("━", termWidth-2) + " "
 	ew.Fprintln(rule)
 
@@ -171,7 +169,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 			firstDesc,
 		)
 
-		// Continuation lines — blank scanner/resource/severity columns.
+		// Continuation lines: blank scanner/resource/severity columns.
 		indent := strings.Repeat(" ", colScanner+colResource+colSeverity+6)
 		for _, dl := range descLines[1:] {
 			ew.Fprintf("%s%s\n", indent, dl)

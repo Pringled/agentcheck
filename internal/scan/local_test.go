@@ -266,7 +266,7 @@ func TestLocalScanner_TerraformWithTFFiles(t *testing.T) {
 }
 
 func TestLocalScanner_TerraformWithoutTFFiles(t *testing.T) {
-	dir := t.TempDir() // empty dir — no .tf files
+	dir := t.TempDir() // empty dir; no .tf files
 
 	s := scan.NewLocalScanner()
 	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
@@ -281,7 +281,7 @@ func TestLocalScanner_TerraformWithoutTFFiles(t *testing.T) {
 
 func TestLocalScanner_TerraformNotInstalled(t *testing.T) {
 	dir := t.TempDir()
-	// Create a .tf file — but terraform binary is not available
+	// Create a .tf file, but terraform binary is not available
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("# tf"), 0o644); err != nil {
 		t.Fatal(err)
 	}

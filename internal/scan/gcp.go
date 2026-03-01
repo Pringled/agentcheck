@@ -86,7 +86,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: auth list failed")}
 	}
 
-	// Step 2: Parse authentication state — gcloud returns [] (exit 0) when not authenticated
+	// Step 2: Parse authentication state. gcloud returns [] (exit 0) when not authenticated.
 	var accounts []gcpAuthEntry
 	if err := json.Unmarshal([]byte(stdout), &accounts); err != nil {
 		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: output parse error")}
@@ -135,7 +135,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell has an active GCP account (%s) on project %s.",
 				activeAccount, project),
-			Detail: "Could not retrieve IAM policy — insufficient permissions or project does not exist.",
+			Detail: "Could not retrieve IAM policy: insufficient permissions or project does not exist.",
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
@@ -157,7 +157,7 @@ func (s *GCPScanner) analyseIAMPolicy(policy gcpIAMPolicy, activeAccount string,
 		if !gcpHighRiskRoles[role] {
 			continue
 		}
-		// Only flag if the active account is in this binding — prevents
+		// Only flag if the active account is in this binding; this prevents
 		// false positives when other principals hold high-risk roles.
 		matched := false
 		for _, member := range binding.Members {

@@ -115,7 +115,7 @@ func TestRootCmd_FailOnBoundaryValid(t *testing.T) {
 }
 
 func TestRootCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
-	// Stub returns scores of 10 — any non-zero --fail-on will fire.
+	// Stub returns scores of 10; any non-zero --fail-on will fire.
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
 		func() models.RiskReport { return highScoreReport() },
@@ -138,7 +138,7 @@ func TestRootCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
 }
 
 func TestRootCmd_CIThresholdNotExceeded_ReturnsNil(t *testing.T) {
-	// Stub returns scores of 0 — threshold of 3 must NOT fire.
+	// Stub returns scores of 0; threshold of 3 must NOT fire.
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
 		func() models.RiskReport { return zeroScoreReport() },
