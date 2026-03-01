@@ -10,10 +10,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// AWSScanner test helpers
-// ---------------------------------------------------------------------------
-
 // awsCallerIdentityJSON builds a minimal aws sts get-caller-identity JSON payload.
 func awsCallerIdentityJSON(arn, account string) string {
 	return fmt.Sprintf(`{"Arn":%q,"Account":%q,"UserId":"AIDA123"}`, arn, account)
@@ -49,10 +45,6 @@ func mockAWS(identityJSON string, identityRC int, policyJSON string, policyRC in
 	}
 }
 
-// ---------------------------------------------------------------------------
-// ParseARN unit tests
-// ---------------------------------------------------------------------------
-
 func TestParseARN(t *testing.T) {
 	cases := []struct {
 		arn      string
@@ -71,10 +63,6 @@ func TestParseARN(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AWSScanner — skip conditions
-// ---------------------------------------------------------------------------
 
 func TestAWSScanner_SkipConditions(t *testing.T) {
 	cases := []struct {
@@ -102,10 +90,6 @@ func TestAWSScanner_SkipConditions(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AWSScanner — root account
-// ---------------------------------------------------------------------------
-
 func TestAWSScanner_RootAccount(t *testing.T) {
 	arn := "arn:aws:iam::123456789012:root"
 	s := scan.NewAWSScanner()
@@ -122,10 +106,6 @@ func TestAWSScanner_RootAccount(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AWSScanner — IAM user with high-risk policy
-// ---------------------------------------------------------------------------
 
 func TestAWSScanner_UserAdministratorAccess(t *testing.T) {
 	arn := "arn:aws:iam::123456789012:user/alice"
@@ -187,10 +167,6 @@ func TestAWSScanner_UserIAMCallFails(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AWSScanner — assumed role
-// ---------------------------------------------------------------------------
-
 func TestAWSScanner_AssumedRole_AdminAccess(t *testing.T) {
 	arn := "arn:aws:sts::123456789012:assumed-role/AdminRole/session"
 	s := scan.NewAWSScanner()
@@ -201,10 +177,6 @@ func TestAWSScanner_AssumedRole_AdminAccess(t *testing.T) {
 	result := s.Scan()
 	assertResource(t, result.Findings, "AdministratorAccess")
 }
-
-// ---------------------------------------------------------------------------
-// AWSScanner — ARN not in detail
-// ---------------------------------------------------------------------------
 
 func TestAWSScanner_DetailContainsARN(t *testing.T) {
 	arn := "arn:aws:iam::123456789012:user/alice"

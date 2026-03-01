@@ -9,10 +9,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// APIKeyScanner — HighRiskEnvKeys coverage
-// ---------------------------------------------------------------------------
-
 func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 	known := []string{
 		"OPENAI_API_KEY",
@@ -30,10 +26,6 @@ func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// APIKeyScanner — env-var detection
-// ---------------------------------------------------------------------------
 
 func TestAPIKeyScanner_DetectsEnvKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-test-not-a-real-key")
@@ -89,12 +81,7 @@ func TestAPIKeyScanner_MultipleKeys(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// APIKeyScanner — credential file detection
-// ---------------------------------------------------------------------------
-
 func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
-	// Create a temp home dir with a fake .aws/credentials file.
 	home := t.TempDir()
 	awsDir := filepath.Join(home, ".aws")
 	if err := os.MkdirAll(awsDir, 0o700); err != nil {
@@ -105,7 +92,6 @@ func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
 
-	// Clear all env keys so only the file finding appears.
 	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
@@ -136,7 +122,6 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 	result := s.Scan()
 
 	assertNoSecretValue(t, result.Findings, secretContent)
-	// The path itself must appear (presence detection is correct).
 	assertResource(t, result.Findings, credFile)
 }
 
@@ -174,10 +159,6 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 
 	assertResource(t, result.Findings, gcloudDir)
 }
-
-// ---------------------------------------------------------------------------
-// APIKeyScanner — never skipped
-// ---------------------------------------------------------------------------
 
 func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 	t.Setenv("GITHUB_TOKEN", "ghp_testtoken")

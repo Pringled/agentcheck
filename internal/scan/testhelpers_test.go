@@ -7,12 +7,7 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-// ---------------------------------------------------------------------------
-// Assertion helpers (shared across scanner tests)
-// ---------------------------------------------------------------------------
-
 // assertNoSecretValue verifies that none of the findings contain the literal secret value.
-// Detail is now a plain string (not *string), so we check directly.
 func assertNoSecretValue(t *testing.T, findings []models.Finding, secret string) {
 	t.Helper()
 	for _, f := range findings {
@@ -39,7 +34,7 @@ func assertResource(t *testing.T, findings []models.Finding, resource string) {
 	t.Errorf("no finding with resource %q; got %v", resource, resourceSet(findings))
 }
 
-// assertTimeoutFinding verifies that findings contain exactly one UNCERTAIN severity finding
+// assertTimeoutFinding verifies that findings contain an UNCERTAIN severity finding
 // for the given resource (the canonical timeout/uncertainty finding).
 func assertTimeoutFinding(t *testing.T, findings []models.Finding, resource string) {
 	t.Helper()
@@ -51,7 +46,7 @@ func assertTimeoutFinding(t *testing.T, findings []models.Finding, resource stri
 	t.Errorf("no UNCERTAIN timeout finding for resource %q; got %v", resource, resourceSet(findings))
 }
 
-// resourceSet returns a sorted, deduplicated slice of resource names from findings.
+// resourceSet returns a deduplicated slice of resource names from findings.
 func resourceSet(findings []models.Finding) []string {
 	seen := make(map[string]bool)
 	var out []string

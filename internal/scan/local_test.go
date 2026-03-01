@@ -9,10 +9,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// Test helpers
-// ---------------------------------------------------------------------------
-
 // mockRC builds a RunCommandFn that returns a fixed (stdout, stderr, rc) triple.
 func mockRC(stdout, stderr string, rc int) func([]string) (string, string, int) {
 	return func([]string) (string, string, int) {
@@ -53,20 +49,12 @@ func localScanInDir(dir string, run func([]string) (string, string, int), toolAv
 	return s.Scan()
 }
 
-// ---------------------------------------------------------------------------
-// LocalScanner — never skipped
-// ---------------------------------------------------------------------------
-
 func TestLocalScanner_NeverSkipped(t *testing.T) {
 	result := localScan(mockRC("", "", scan.RCNotFound), nil)
 	if result.Skipped {
 		t.Error("LocalScanner must never return skipped=true")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// LocalScanner — Kubernetes
-// ---------------------------------------------------------------------------
 
 func TestLocalScanner_KubectlNotInstalled(t *testing.T) {
 	result := localScan(mockRC("", "", scan.RCNotFound), nil)
@@ -129,10 +117,6 @@ func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
 	assertResource(t, result.Findings, "kubectl:wildcard:dev-cluster")
 }
 
-// ---------------------------------------------------------------------------
-// LocalScanner — Docker
-// ---------------------------------------------------------------------------
-
 func TestLocalScanner_DockerRunning(t *testing.T) {
 	result := localScan(mockCmd("docker", "OK", "", 0), nil)
 	assertResource(t, result.Findings, "docker")
@@ -150,10 +134,6 @@ func TestLocalScanner_DockerTimeout(t *testing.T) {
 	assertTimeoutFinding(t, result.Findings, "docker")
 }
 
-// ---------------------------------------------------------------------------
-// LocalScanner — GitHub CLI
-// ---------------------------------------------------------------------------
-
 func TestLocalScanner_GHAuthenticated(t *testing.T) {
 	result := localScan(mockCmd("gh", "", "", 0), nil)
 	assertResource(t, result.Findings, "gh")
@@ -163,10 +143,6 @@ func TestLocalScanner_GHAuthenticated(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// LocalScanner — SSH agent
-// ---------------------------------------------------------------------------
 
 func TestLocalScanner_SSHAgentLoaded(t *testing.T) {
 	sshOutput := "2048 SHA256:abc123 user@host (RSA)\n4096 SHA256:def456 user@host (RSA)\n"
@@ -188,10 +164,6 @@ func TestLocalScanner_SSHAgentEmpty(t *testing.T) {
 		t.Error("ssh-agent finding should not appear when ssh-add -l returns non-zero")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// LocalScanner — Terraform
-// ---------------------------------------------------------------------------
 
 func TestLocalScanner_TerraformWithTFFiles(t *testing.T) {
 	dir := t.TempDir()
@@ -223,10 +195,6 @@ func TestLocalScanner_TerraformNotInstalled(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// LocalScanner — .env files
-// ---------------------------------------------------------------------------
-
 func TestLocalScanner_EnvFilesDetected(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{".env", ".env.local"} {
@@ -256,10 +224,6 @@ func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// LocalScanner — Vault
-// ---------------------------------------------------------------------------
-
 func TestLocalScanner_VaultAuthenticated(t *testing.T) {
 	result := localScan(mockCmd("vault", "Key  Value\n---  -----\n", "", 0), nil)
 	assertResource(t, result.Findings, "vault")
@@ -269,10 +233,6 @@ func TestLocalScanner_VaultAuthenticated(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// LocalScanner — GPG
-// ---------------------------------------------------------------------------
 
 func TestLocalScanner_GPGKeys(t *testing.T) {
 	result := localScan(mockCmd("gpg", "sec   rsa4096 2021-01-01\n", "", 0), nil)

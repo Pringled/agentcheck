@@ -9,10 +9,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// GCPScanner test helpers
-// ---------------------------------------------------------------------------
-
 type gcpAuthEntry struct {
 	Account string `json:"account"`
 	Status  string `json:"status"`
@@ -60,10 +56,6 @@ func mockGCP(
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — skip conditions
-// ---------------------------------------------------------------------------
-
 func TestGCPScanner_SkipConditions(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -100,10 +92,6 @@ func TestGCPScanner_SkippedWhenNoActiveAccount(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — no default project
-// ---------------------------------------------------------------------------
-
 func TestGCPScanner_NoDefaultProject(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
 	s := scan.NewGCPScanner()
@@ -120,10 +108,6 @@ func TestGCPScanner_NoDefaultProject(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — IAM policy analysis
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_OwnerRole(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
@@ -200,10 +184,6 @@ func TestGCPScanner_OnlyFlagsActiveAccount(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — service account type
-// ---------------------------------------------------------------------------
-
 func TestGCPScanner_ServiceAccountMember(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "sa@my-project.iam.gserviceaccount.com", Status: "ACTIVE", Type: ""}})
 	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
@@ -215,10 +195,6 @@ func TestGCPScanner_ServiceAccountMember(t *testing.T) {
 	// Type is empty → both "user:" and "serviceAccount:" should be checked.
 	assertResource(t, result.Findings, "roles/owner")
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — IAM fetch failure
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
@@ -239,10 +215,6 @@ func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 		t.Errorf("expected UNCERTAIN finding when IAM fetch fails; got %v", resourceSet(result.Findings))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — detail format
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})

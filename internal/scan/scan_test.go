@@ -8,10 +8,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// Interface compliance guards
-// ---------------------------------------------------------------------------
-
 // goodScanner is a minimal Scanner implementation used in orchestration tests.
 type goodScanner struct {
 	name     string
@@ -34,10 +30,6 @@ func (c crashingScanner) Scan() models.ScanResult {
 }
 
 var _ scan.Scanner = crashingScanner{}
-
-// ---------------------------------------------------------------------------
-// Base / RunCommand tests
-// ---------------------------------------------------------------------------
 
 func TestBase_DefaultTimeout(t *testing.T) {
 	b := scan.NewBase()
@@ -95,10 +87,6 @@ func TestToolAvailable_NonexistentReturnsFalse(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// RunAll orchestration tests
-// ---------------------------------------------------------------------------
-
 func TestRunAll_EmptyListReturnsNoResults(t *testing.T) {
 	results := scan.RunAll([]scan.Scanner{})
 	if len(results) != 0 {
@@ -133,7 +121,6 @@ func TestRunAll_CrashingScannerProducesSkippedResult(t *testing.T) {
 		t.Fatalf("len(results) = %d; want 2", len(results))
 	}
 
-	// Find the skipped result
 	var skipped *models.ScanResult
 	for i := range results {
 		if results[i].Skipped {

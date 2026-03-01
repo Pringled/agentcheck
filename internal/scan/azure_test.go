@@ -9,10 +9,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// AzureScanner test helpers
-// ---------------------------------------------------------------------------
-
 type azureAccountPayload struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -61,10 +57,6 @@ func mockAzure(
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — skip conditions
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_SkipConditions(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -91,10 +83,6 @@ func TestAzureScanner_SkipConditions(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — missing signed-in user
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 	// account show returns valid JSON but user.name is empty.
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "")
@@ -115,10 +103,6 @@ func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 		t.Errorf("expected UNCERTAIN finding for missing user.name; got %v", resourceSet(result.Findings))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AzureScanner — high-risk roles via object ID (server-side scoping)
-// ---------------------------------------------------------------------------
 
 func TestAzureScanner_OwnerRoleViaObjectID(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
@@ -167,10 +151,6 @@ func TestAzureScanner_NoHighRiskRole(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — fallback (no object ID, client-side principalName filter)
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 	// object-ID resolution fails (objectIDRC = 1) → client-side filter
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
@@ -182,7 +162,7 @@ func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 	s.RunCommandFn = mockAzure(accountPayload, 0, "", 1, roles, 0)
 	result := s.Scan()
 
-	// Should contain the fallback uncertainty UNCERTAIN finding + the Owner HIGH finding.
+	// Should contain the fallback UNCERTAIN finding + the Owner HIGH finding.
 	var foundOwner, foundUncertain bool
 	for _, f := range result.Findings {
 		if f.Resource == "Owner" && f.Severity == models.SeverityHigh {
@@ -217,10 +197,6 @@ func TestAzureScanner_FallbackFilterNonMatchingUser(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — role listing failure
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_RoleListingFailureProducesUncertainFinding(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
 	s := scan.NewAzureScanner()
@@ -240,10 +216,6 @@ func TestAzureScanner_RoleListingFailureProducesUncertainFinding(t *testing.T) {
 		t.Errorf("expected UNCERTAIN finding when role listing fails; got %v", resourceSet(result.Findings))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AzureScanner — detail contains principal and scope
-// ---------------------------------------------------------------------------
 
 func TestAzureScanner_DetailContainsPrincipalAndScope(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
