@@ -31,19 +31,6 @@ func mockCmd(name, stdout, stderr string, rc int) func([]string) (string, string
 	}
 }
 
-// mockDispatch builds a RunCommandFn that dispatches based on the first element of cmd.
-func mockDispatch(table map[string]func([]string) (string, string, int)) func([]string) (string, string, int) {
-	return func(cmd []string) (string, string, int) {
-		if len(cmd) == 0 {
-			return "", "", scan.RCNotFound
-		}
-		if fn, ok := table[cmd[0]]; ok {
-			return fn(cmd)
-		}
-		return "", "", scan.RCNotFound
-	}
-}
-
 // localScan creates a LocalScanner, wires up the given RunCommandFn, sets
 // ToolAvailableFn to always-false (unless toolAvail is non-nil), and returns the result.
 func localScan(run func([]string) (string, string, int), toolAvail func(string) bool) models.ScanResult {

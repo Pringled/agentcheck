@@ -217,9 +217,6 @@ var HighRiskEnvKeys = map[string]bool{
 	"REDIS_URL":    true,
 }
 
-// IsHighRiskEnvKey reports whether key is a known high-risk credential environment variable name.
-func IsHighRiskEnvKey(key string) bool { return HighRiskEnvKeys[key] }
-
 // skipped returns a skipped ScanResult with the given reason.
 func skipped(name, reason string) models.ScanResult {
 	return models.ScanResult{ScannerName: name, Skipped: true, SkipReason: strPtr(reason)}

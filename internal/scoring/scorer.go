@@ -237,8 +237,7 @@ func secretExposure(findings []models.Finding) models.RiskScore {
 			continue
 		}
 
-		// Use the authoritative accessor from scan so detection and scoring always agree.
-		if scan.IsHighRiskEnvKey(resource) {
+		if scan.HighRiskEnvKeys[resource] {
 			seen[resource] = struct{}{}
 			raw += SecretEnvWeight
 		}

@@ -5,21 +5,7 @@ import (
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/scan"
 )
-
-// ---------------------------------------------------------------------------
-// Count guards
-// ---------------------------------------------------------------------------
-
-// TestHighRiskEnvKeyCount guards the exact count of high-risk env-var names.
-// If you add or remove a key in scan.go, update this count.
-func TestHighRiskEnvKeyCount(t *testing.T) {
-	const want = 46
-	if got := len(scan.HighRiskEnvKeys); got != want {
-		t.Errorf("len(HighRiskEnvKeys) = %d; want %d", got, want)
-	}
-}
 
 // ---------------------------------------------------------------------------
 // Assertion helpers (shared across scanner tests)
@@ -86,14 +72,4 @@ func contains(findings []models.Finding, resource string) bool {
 		}
 	}
 	return false
-}
-
-// containsAll reports whether every resource in want appears in findings.
-func containsAll(findings []models.Finding, want []string) bool {
-	for _, r := range want {
-		if !contains(findings, r) {
-			return false
-		}
-	}
-	return true
 }

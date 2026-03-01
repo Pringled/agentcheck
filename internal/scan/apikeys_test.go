@@ -13,7 +13,7 @@ import (
 // APIKeyScanner — HighRiskEnvKeys coverage
 // ---------------------------------------------------------------------------
 
-func TestAPIKeyScanner_HighRiskEnvKeysSliceContainsKnownKeys(t *testing.T) {
+func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 	known := []string{
 		"OPENAI_API_KEY",
 		"ANTHROPIC_API_KEY",

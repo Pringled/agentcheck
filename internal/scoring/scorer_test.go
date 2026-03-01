@@ -38,32 +38,23 @@ func apiKeyResult(findings []models.Finding) models.ScanResult {
 
 func TestCompute_EmptyReturnsAllThreeScores(t *testing.T) {
 	report := scoring.Compute(nil)
-	if report.Financial == nil {
-		t.Fatal("Financial score must not be nil")
-	}
-	if report.Mutation == nil {
-		t.Fatal("Mutation score must not be nil")
-	}
-	if report.SecretExposure == nil {
-		t.Fatal("SecretExposure score must not be nil")
-	}
-	if report.Financial.Score != 0.0 {
-		t.Errorf("Financial.Score = %v; want 0.0", report.Financial.Score)
-	}
-	if report.Mutation.Score != 0.0 {
-		t.Errorf("Mutation.Score = %v; want 0.0", report.Mutation.Score)
-	}
-	if report.SecretExposure.Score != 0.0 {
-		t.Errorf("SecretExposure.Score = %v; want 0.0", report.SecretExposure.Score)
-	}
-	if report.Financial.Label != models.SeverityLow {
-		t.Errorf("Financial.Label = %v; want LOW", report.Financial.Label)
-	}
-	if report.Mutation.Label != models.SeverityLow {
-		t.Errorf("Mutation.Label = %v; want LOW", report.Mutation.Label)
-	}
-	if report.SecretExposure.Label != models.SeverityLow {
-		t.Errorf("SecretExposure.Label = %v; want LOW", report.SecretExposure.Label)
+	for _, s := range []struct {
+		name  string
+		score *models.RiskScore
+	}{
+		{"Financial", report.Financial},
+		{"Mutation", report.Mutation},
+		{"SecretExposure", report.SecretExposure},
+	} {
+		if s.score == nil {
+			t.Fatalf("%s score must not be nil", s.name)
+		}
+		if s.score.Score != 0.0 {
+			t.Errorf("%s.Score = %v; want 0.0", s.name, s.score.Score)
+		}
+		if s.score.Label != models.SeverityLow {
+			t.Errorf("%s.Label = %v; want LOW", s.name, s.score.Label)
+		}
 	}
 }
 
@@ -175,33 +166,39 @@ func TestMutation_ScoreCappedAt10(t *testing.T) {
 // RISK-04: Secret Exposure score
 // ---------------------------------------------------------------------------
 
-func TestSecretExposure_PerEnvKey(t *testing.T) {
-	findings := []models.Finding{
-		apiKeyFinding("OPENAI_API_KEY"),
-		apiKeyFinding("ANTHROPIC_API_KEY"),
-		apiKeyFinding("STRIPE_SECRET_KEY"),
+func TestSecretExposure_SingleValues(t *testing.T) {
+	cases := []struct {
+		name      string
+		results   []models.ScanResult
+		wantScore float64
+	}{
+		{
+			"three env keys",
+			[]models.ScanResult{apiKeyResult([]models.Finding{
+				apiKeyFinding("OPENAI_API_KEY"),
+				apiKeyFinding("ANTHROPIC_API_KEY"),
+				apiKeyFinding("STRIPE_SECRET_KEY"),
+			})},
+			6.0,
+		},
+		{
+			"GAC counts once",
+			[]models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("GOOGLE_APPLICATION_CREDENTIALS")})},
+			2.0,
+		},
+		{
+			".env file",
+			[]models.ScanResult{result([]models.Finding{finding(".env", "local")}, "local")},
+			2.0,
+		},
 	}
-	report := scoring.Compute([]models.ScanResult{apiKeyResult(findings)})
-	if report.SecretExposure.Score != 6.0 {
-		t.Errorf("SecretExposure.Score = %v; want 6.0 (3×2)", report.SecretExposure.Score)
-	}
-}
-
-func TestSecretExposure_GACCountsOnce(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("GOOGLE_APPLICATION_CREDENTIALS")}),
-	})
-	if report.SecretExposure.Score != 2.0 {
-		t.Errorf("SecretExposure.Score = %v; want 2.0", report.SecretExposure.Score)
-	}
-}
-
-func TestSecretExposure_EnvFile(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding(".env", "local")}, "local"),
-	})
-	if report.SecretExposure.Score != 2.0 {
-		t.Errorf("SecretExposure.Score = %v; want 2.0", report.SecretExposure.Score)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := scoring.Compute(tc.results)
+			if report.SecretExposure.Score != tc.wantScore {
+				t.Errorf("SecretExposure.Score = %v; want %v", report.SecretExposure.Score, tc.wantScore)
+			}
+		})
 	}
 }
 
@@ -224,22 +221,27 @@ func TestSecretExposure_LocalInfraToolsNotCounted(t *testing.T) {
 }
 
 func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
-	// A made-up ALL_CAPS key not in HighRiskEnvKeys must score 0.
-	reportSpurious := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("SOME_RANDOM_CAPS_KEY")}),
-	})
-	if reportSpurious.SecretExposure.Score != 0.0 {
-		t.Errorf("SOME_RANDOM_CAPS_KEY: SecretExposure.Score = %v; want 0.0", reportSpurious.SecretExposure.Score)
+	cases := []struct {
+		name      string
+		resource  string
+		wantScore float64
+	}{
+		{"spurious ALL_CAPS key scores 0", "SOME_RANDOM_CAPS_KEY", 0.0},
+		{"HUGGINGFACE_TOKEN in set scores 2", "HUGGINGFACE_TOKEN", 2.0},
 	}
-
-	// HUGGINGFACE_TOKEN IS in HighRiskEnvKeys and must score +2.
-	reportReal := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("HUGGINGFACE_TOKEN")}),
-	})
-	if reportReal.SecretExposure.Score != 2.0 {
-		t.Errorf("HUGGINGFACE_TOKEN: SecretExposure.Score = %v; want 2.0", reportReal.SecretExposure.Score)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := scoring.Compute([]models.ScanResult{
+				apiKeyResult([]models.Finding{apiKeyFinding(tc.resource)}),
+			})
+			if report.SecretExposure.Score != tc.wantScore {
+				t.Errorf("%s: SecretExposure.Score = %v; want %v", tc.resource, report.SecretExposure.Score, tc.wantScore)
+			}
+		})
 	}
+}
 
+func TestSecretExposure_ScoreCappedAt10(t *testing.T) {
 	// 6 distinct keys × 2 = 12 → capped at 10
 	keys := []string{
 		"OPENAI_API_KEY",
@@ -249,13 +251,13 @@ func TestSecretExposure_UsesExplicitSetNotNamingHeuristic(t *testing.T) {
 		"MISTRAL_API_KEY",
 		"HUGGINGFACE_TOKEN",
 	}
-	var capped []models.Finding
+	var findings []models.Finding
 	for _, k := range keys {
-		capped = append(capped, apiKeyFinding(k))
+		findings = append(findings, apiKeyFinding(k))
 	}
-	reportCapped := scoring.Compute([]models.ScanResult{apiKeyResult(capped)})
-	if reportCapped.SecretExposure.Score != 10.0 {
-		t.Errorf("6-key cap: SecretExposure.Score = %v; want 10.0", reportCapped.SecretExposure.Score)
+	report := scoring.Compute([]models.ScanResult{apiKeyResult(findings)})
+	if report.SecretExposure.Score != 10.0 {
+		t.Errorf("SecretExposure.Score = %v; want 10.0 (6-key cap)", report.SecretExposure.Score)
 	}
 }
 

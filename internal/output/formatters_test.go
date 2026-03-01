@@ -35,8 +35,6 @@ func finding(resource, scanner string, sev models.Severity) models.Finding {
 	}
 }
 
-func skipReason(s string) *string { return &s }
-
 // ---------------------------------------------------------------------------
 // JSON formatter
 // ---------------------------------------------------------------------------
