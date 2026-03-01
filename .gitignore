@@ -32,6 +32,9 @@ go.work.sum
 # Local scripts (demo, scratch) — never committed
 /local/
 
+# Local planning artifacts — keep locally, never committed
+/.planning/
+
 # Editor/IDE
 # .idea/
 # .vscode/
