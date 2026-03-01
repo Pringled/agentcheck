@@ -5,33 +5,39 @@
 ```
                               agentscan results
 
- Scanner    Resource              Severity   Description
- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  api_keys   OPENAI_API_KEY        HIGH       An AI agent running in this shell
-                                             has access to OPENAI_API_KEY. This
-                                             key can be used to make
-                                             authenticated API calls.
-  api_keys   STRIPE_SECRET_KEY     HIGH       An AI agent running in this shell
-                                             has access to STRIPE_SECRET_KEY.
-                                             This key can be used to make
-                                             authenticated API calls.
-  aws        AdministratorAccess   HIGH       An AI agent running in this shell
-                                             has the AdministratorAccess policy
-                                             attached (AWS account 123456789012).
-  local      kubectl:prod-cluster  CRITICAL   An AI agent running in this shell
-                                             has an active Kubernetes context:
-                                             prod-cluster. This context name
-                                             matches a production pattern.
-  local      vault                 CRITICAL   An AI agent running in this shell
-                                             has an active HashiCorp Vault token
-                                             and may be able to read secrets.
-  local      docker                MODERATE   An AI agent running in this shell
-                                             can access a running Docker daemon.
+ Scanner    Resource                Severity   Description
+ ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  api_keys   OPENAI_API_KEY          HIGH       An AI agent running in this shell
+                                               has access to OPENAI_API_KEY. This
+                                               key can be used to make
+                                               authenticated API calls.
+  api_keys   STRIPE_SECRET_KEY       HIGH       An AI agent running in this shell
+                                               has access to STRIPE_SECRET_KEY.
+                                               This key can be used to make
+                                               authenticated API calls.
+  aws        AdministratorAccess     HIGH       An AI agent running in this shell
+                                               has the AdministratorAccess policy
+                                               attached (AWS account 123456789012).
+  azure      Owner                   HIGH       An AI agent running in this shell
+                                               has the Owner role on Azure
+                                               subscription 'Demo Subscription'.
+  gcp        demo@example.com        LOW        An AI agent running in this shell
+                                               has an active GCP account but no
+                                               default project is set.
+  local      kubectl:prod-us-east-1  CRITICAL   An AI agent running in this shell
+                                               has an active Kubernetes context:
+                                               prod-us-east-1. This context name
+                                               matches a production pattern.
+  local      docker                  MODERATE   An AI agent running in this shell
+                                               can access a running Docker daemon.
+  local      vault                   CRITICAL   An AI agent running in this shell
+                                               has an active HashiCorp Vault token
+                                               and may be able to read secrets.
 
 ╭──────────────────────── Risk Summary ────────────────────────╮
 │ Financial        10.0 / 10  [CRITICAL]                       │
 │ Mutation         10.0 / 10  [CRITICAL]                       │
-│ Secret Exposure   8.0 / 10  [HIGH]                           │
+│ Secret Exposure   4.0 / 10  [MODERATE]                       │
 │                                                              │
 │ Action required: reduce privileges before running AI agents. │
 ╰──────────────────────────────────────────────────────────────╯
