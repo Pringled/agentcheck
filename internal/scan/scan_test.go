@@ -152,3 +152,118 @@ func TestRunAll_MultipleScannersAllReturnResults(t *testing.T) {
 		t.Errorf("len(results) = %d; want 3", len(results))
 	}
 }
+
+func f(sev models.Severity) models.Finding {
+	return models.Finding{
+		Scanner:     "test",
+		Resource:    "res",
+		Severity:    sev,
+		Description: "An AI agent running in this shell can access res.",
+	}
+}
+
+func result(findings ...models.Finding) models.ScanResult {
+	return models.ScanResult{ScannerName: "test", Findings: findings}
+}
+
+func skippedResult(name string) models.ScanResult {
+	reason := "binary not found"
+	return models.ScanResult{ScannerName: name, Skipped: true, SkipReason: &reason}
+}
+
+func TestSummarise_Empty(t *testing.T) {
+	s := scan.Summarise(nil)
+	if s.ConfirmedTotal != 0 {
+		t.Errorf("ConfirmedTotal = %d; want 0", s.ConfirmedTotal)
+	}
+	if s.ScannersTotal != 0 {
+		t.Errorf("ScannersTotal = %d; want 0", s.ScannersTotal)
+	}
+}
+
+func TestSummarise_MixedSeverities(t *testing.T) {
+	results := []models.ScanResult{
+		result(f(models.SeverityCritical), f(models.SeverityHigh), f(models.SeverityModerate), f(models.SeverityLow)),
+	}
+	s := scan.Summarise(results)
+	if s.Critical != 1 {
+		t.Errorf("Critical = %d; want 1", s.Critical)
+	}
+	if s.High != 1 {
+		t.Errorf("High = %d; want 1", s.High)
+	}
+	if s.Moderate != 1 {
+		t.Errorf("Moderate = %d; want 1", s.Moderate)
+	}
+	if s.Low != 1 {
+		t.Errorf("Low = %d; want 1", s.Low)
+	}
+	if s.ConfirmedTotal != 4 {
+		t.Errorf("ConfirmedTotal = %d; want 4", s.ConfirmedTotal)
+	}
+	if s.Uncertain != 0 {
+		t.Errorf("Uncertain = %d; want 0", s.Uncertain)
+	}
+}
+
+func TestSummarise_UncertainNotInConfirmedTotal(t *testing.T) {
+	results := []models.ScanResult{
+		result(f(models.SeverityUncertain), f(models.SeverityHigh)),
+	}
+	s := scan.Summarise(results)
+	if s.Uncertain != 1 {
+		t.Errorf("Uncertain = %d; want 1", s.Uncertain)
+	}
+	if s.ConfirmedTotal != 1 {
+		t.Errorf("ConfirmedTotal = %d; want 1 (uncertain excluded)", s.ConfirmedTotal)
+	}
+}
+
+func TestSummarise_AllUncertain_ConfirmedTotalZero(t *testing.T) {
+	results := []models.ScanResult{
+		result(f(models.SeverityUncertain), f(models.SeverityUncertain)),
+	}
+	s := scan.Summarise(results)
+	if s.ConfirmedTotal != 0 {
+		t.Errorf("ConfirmedTotal = %d; want 0 when all findings are UNCERTAIN", s.ConfirmedTotal)
+	}
+	if s.Uncertain != 2 {
+		t.Errorf("Uncertain = %d; want 2", s.Uncertain)
+	}
+}
+
+func TestSummarise_SkippedScannersCountedSeparately(t *testing.T) {
+	results := []models.ScanResult{
+		result(f(models.SeverityHigh)),
+		skippedResult("aws"),
+		skippedResult("gcp"),
+	}
+	s := scan.Summarise(results)
+	if s.ScannersTotal != 3 {
+		t.Errorf("ScannersTotal = %d; want 3", s.ScannersTotal)
+	}
+	if s.ScannersSkipped != 2 {
+		t.Errorf("ScannersSkipped = %d; want 2", s.ScannersSkipped)
+	}
+	// Skipped scanners must not contribute to finding counts.
+	if s.ConfirmedTotal != 1 {
+		t.Errorf("ConfirmedTotal = %d; want 1 (skipped scanners excluded)", s.ConfirmedTotal)
+	}
+}
+
+func TestSummarise_NoFindings_AllScannersRun(t *testing.T) {
+	results := []models.ScanResult{
+		result(),
+		result(),
+	}
+	s := scan.Summarise(results)
+	if s.ConfirmedTotal != 0 {
+		t.Errorf("ConfirmedTotal = %d; want 0", s.ConfirmedTotal)
+	}
+	if s.ScannersTotal != 2 {
+		t.Errorf("ScannersTotal = %d; want 2", s.ScannersTotal)
+	}
+	if s.ScannersSkipped != 0 {
+		t.Errorf("ScannersSkipped = %d; want 0", s.ScannersSkipped)
+	}
+}

@@ -14,7 +14,7 @@ type jsonSummary struct {
 	Moderate        int `json:"moderate"`
 	Low             int `json:"low"`
 	Uncertain       int `json:"uncertain"`
-	FindingsTotal   int `json:"findings_total"`
+	ConfirmedTotal  int `json:"confirmed_total"`
 	ScannersTotal   int `json:"scanners_total"`
 	ScannersSkipped int `json:"scanners_skipped"`
 }
@@ -59,7 +59,7 @@ func (f JSONFormatter) Render(report models.RiskReport) error {
 			Moderate:        s.Moderate,
 			Low:             s.Low,
 			Uncertain:       s.Uncertain,
-			FindingsTotal:   s.FindingsTotal,
+			ConfirmedTotal:  s.ConfirmedTotal,
 			ScannersTotal:   s.ScannersTotal,
 			ScannersSkipped: s.ScannersSkipped,
 		},

@@ -230,19 +230,19 @@ func Summarise(results []models.ScanResult) models.Summary {
 			switch f.Severity {
 			case models.SeverityCritical:
 				s.Critical++
-				s.FindingsTotal++
+				s.ConfirmedTotal++
 			case models.SeverityHigh:
 				s.High++
-				s.FindingsTotal++
+				s.ConfirmedTotal++
 			case models.SeverityModerate:
 				s.Moderate++
-				s.FindingsTotal++
+				s.ConfirmedTotal++
 			case models.SeverityLow:
 				s.Low++
-				s.FindingsTotal++
+				s.ConfirmedTotal++
 			case models.SeverityUncertain:
 				s.Uncertain++
-				// not counted in FindingsTotal: uncertain = incomplete check, not confirmed finding
+				// not counted in ConfirmedTotal: uncertain = incomplete check, not confirmed finding
 			}
 		}
 	}

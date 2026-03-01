@@ -70,7 +70,7 @@ func TestJSONFormatter_SummaryShape(t *testing.T) {
 			Moderate        int `json:"moderate"`
 			Low             int `json:"low"`
 			Uncertain       int `json:"uncertain"`
-			FindingsTotal   int `json:"findings_total"`
+			ConfirmedTotal  int `json:"confirmed_total"`
 			ScannersTotal   int `json:"scanners_total"`
 			ScannersSkipped int `json:"scanners_skipped"`
 		} `json:"summary"`
@@ -85,20 +85,20 @@ func TestJSONFormatter_SummaryShape(t *testing.T) {
 	if s.High != 1 {
 		t.Errorf("summary.high = %d; want 1", s.High)
 	}
-	if s.FindingsTotal != 2 {
-		t.Errorf("summary.findings_total = %d; want 2", s.FindingsTotal)
+	if s.ConfirmedTotal != 2 {
+		t.Errorf("summary.confirmed_total = %d; want 2", s.ConfirmedTotal)
 	}
 	if s.ScannersTotal != 1 {
 		t.Errorf("summary.scanners_total = %d; want 1", s.ScannersTotal)
 	}
 }
 
-func TestJSONFormatter_SummaryUncertainNotInFindingsTotal(t *testing.T) {
+func TestJSONFormatter_SummaryUncertainNotInConfirmedTotal(t *testing.T) {
 	raw := renderJSON(t, makeReport(finding("docker", "local", models.SeverityUncertain)))
 	var obj struct {
 		Summary struct {
-			Uncertain     int `json:"uncertain"`
-			FindingsTotal int `json:"findings_total"`
+			Uncertain      int `json:"uncertain"`
+			ConfirmedTotal int `json:"confirmed_total"`
 		} `json:"summary"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -107,8 +107,8 @@ func TestJSONFormatter_SummaryUncertainNotInFindingsTotal(t *testing.T) {
 	if obj.Summary.Uncertain != 1 {
 		t.Errorf("summary.uncertain = %d; want 1", obj.Summary.Uncertain)
 	}
-	if obj.Summary.FindingsTotal != 0 {
-		t.Errorf("summary.findings_total = %d; want 0 (uncertain not counted)", obj.Summary.FindingsTotal)
+	if obj.Summary.ConfirmedTotal != 0 {
+		t.Errorf("summary.confirmed_total = %d; want 0 (uncertain not counted)", obj.Summary.ConfirmedTotal)
 	}
 }
 
@@ -240,8 +240,8 @@ func TestMarkdownFormatter_SummaryCountsCorrect(t *testing.T) {
 	if !strings.Contains(out, "| High | 1 |") {
 		t.Error("Markdown summary must show '| High | 1 |'")
 	}
-	if !strings.Contains(out, "**2 findings**") {
-		t.Error("Markdown summary must show '**2 findings**'")
+	if !strings.Contains(out, "**2 confirmed findings**") {
+		t.Error("Markdown summary must show '**2 confirmed findings**'")
 	}
 }
 

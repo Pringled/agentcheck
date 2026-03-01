@@ -33,13 +33,15 @@ type ScanResult struct {
 
 // Summary holds objective counts derived from all scan results.
 // These are counts of actual findings, not computed scores.
+// ConfirmedTotal is critical+high+moderate+low; UNCERTAIN findings are excluded
+// because they represent incomplete checks rather than confirmed findings.
 type Summary struct {
 	Critical        int `json:"critical"`
 	High            int `json:"high"`
 	Moderate        int `json:"moderate"`
 	Low             int `json:"low"`
 	Uncertain       int `json:"uncertain"`
-	FindingsTotal   int `json:"findings_total"`
+	ConfirmedTotal  int `json:"confirmed_total"`
 	ScannersTotal   int `json:"scanners_total"`
 	ScannersSkipped int `json:"scanners_skipped"`
 }

@@ -39,7 +39,7 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 		fmt.Fprintf(&sb, "| Uncertain | %d |\n", s.Uncertain)
 	}
 	sb.WriteString("\n")
-	fmt.Fprintf(&sb, "**%d findings** · %d scanners run", s.FindingsTotal, s.ScannersTotal-s.ScannersSkipped)
+	fmt.Fprintf(&sb, "**%d confirmed findings** · %d scanners run", s.ConfirmedTotal, s.ScannersTotal-s.ScannersSkipped)
 	if s.ScannersSkipped > 0 {
 		fmt.Fprintf(&sb, " · %d skipped", s.ScannersSkipped)
 	}
