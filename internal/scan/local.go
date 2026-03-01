@@ -12,7 +12,7 @@ import (
 // toolCheck specifies a simple binary-outcome CLI tool check.
 // A check runs cmd and produces:
 //   - confirmedFinding when rc == 0 (tool confirmed accessible/authenticated).
-//   - A LOW timeout finding when rc == RCTimeout (uncertainty signalled).
+//   - An UNCERTAIN finding when rc == RCTimeout (check could not complete).
 //   - Nothing when rc is any other non-zero value (tool absent or not configured).
 type toolCheck struct {
 	cmd              []string
