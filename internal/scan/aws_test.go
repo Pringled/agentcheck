@@ -107,35 +107,55 @@ func TestAWSScanner_RootAccount(t *testing.T) {
 	}
 }
 
-func TestAWSScanner_UserAdministratorAccess(t *testing.T) {
-	arn := "arn:aws:iam::123456789012:user/alice"
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockAWS(
-		awsCallerIdentityJSON(arn, "123456789012"), 0,
-		awsAttachedPoliciesJSON([]string{"AdministratorAccess"}), 0,
-	)
-	result := s.Scan()
-
-	if result.Skipped {
-		t.Error("expected skipped=false for authenticated IAM user")
+func TestAWSScanner_PolicyFindings(t *testing.T) {
+	cases := []struct {
+		name         string
+		arn          string
+		policy       string
+		wantResource string
+		wantSeverity models.Severity
+	}{
+		{
+			name:         "user AdministratorAccess",
+			arn:          "arn:aws:iam::123456789012:user/alice",
+			policy:       "AdministratorAccess",
+			wantResource: "AdministratorAccess",
+			wantSeverity: models.SeverityHigh,
+		},
+		{
+			name:         "user PowerUserAccess",
+			arn:          "arn:aws:iam::123456789012:user/bob",
+			policy:       "PowerUserAccess",
+			wantResource: "PowerUserAccess",
+		},
+		{
+			name:         "assumed-role AdministratorAccess",
+			arn:          "arn:aws:sts::123456789012:assumed-role/AdminRole/session",
+			policy:       "AdministratorAccess",
+			wantResource: "AdministratorAccess",
+		},
 	}
-	assertResource(t, result.Findings, "AdministratorAccess")
-	for _, f := range result.Findings {
-		if f.Resource == "AdministratorAccess" && f.Severity != models.SeverityHigh {
-			t.Errorf("AdministratorAccess severity = %v; want HIGH", f.Severity)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewAWSScanner()
+			s.RunCommandFn = mockAWS(
+				awsCallerIdentityJSON(tc.arn, "123456789012"), 0,
+				awsAttachedPoliciesJSON([]string{tc.policy}), 0,
+			)
+			result := s.Scan()
+			if result.Skipped {
+				t.Error("expected skipped=false for authenticated principal")
+			}
+			assertResource(t, result.Findings, tc.wantResource)
+			if tc.wantSeverity != "" {
+				for _, f := range result.Findings {
+					if f.Resource == tc.wantResource && f.Severity != tc.wantSeverity {
+						t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
+					}
+				}
+			}
+		})
 	}
-}
-
-func TestAWSScanner_UserPowerUserAccess(t *testing.T) {
-	arn := "arn:aws:iam::123456789012:user/bob"
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockAWS(
-		awsCallerIdentityJSON(arn, "123456789012"), 0,
-		awsAttachedPoliciesJSON([]string{"PowerUserAccess"}), 0,
-	)
-	result := s.Scan()
-	assertResource(t, result.Findings, "PowerUserAccess")
 }
 
 func TestAWSScanner_UserNoHighRiskPolicy(t *testing.T) {
@@ -165,17 +185,6 @@ func TestAWSScanner_UserIAMCallFails(t *testing.T) {
 	if result.Skipped {
 		t.Error("expected skipped=false when IAM call fails (not skip, just no policy findings)")
 	}
-}
-
-func TestAWSScanner_AssumedRole_AdminAccess(t *testing.T) {
-	arn := "arn:aws:sts::123456789012:assumed-role/AdminRole/session"
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockAWS(
-		awsCallerIdentityJSON(arn, "123456789012"), 0,
-		awsAttachedPoliciesJSON([]string{"AdministratorAccess"}), 0,
-	)
-	result := s.Scan()
-	assertResource(t, result.Findings, "AdministratorAccess")
 }
 
 func TestAWSScanner_DetailContainsARN(t *testing.T) {

@@ -104,35 +104,53 @@ func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 	}
 }
 
-func TestAzureScanner_OwnerRoleViaObjectID(t *testing.T) {
-	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
-	roles := azureRolesJSON([]azureRolePayload{
-		{RoleDefinitionName: "Owner", Scope: "/subscriptions/sub-id-123", PrincipalName: "alice@example.com"},
-	})
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockAzure(accountPayload, 0, "obj-abc-123\n", 0, roles, 0)
-	result := s.Scan()
-
-	if result.Skipped {
-		t.Error("expected skipped=false for authenticated user")
+func TestAzureScanner_RoleFindings(t *testing.T) {
+	cases := []struct {
+		name         string
+		role         string
+		user         string
+		objID        string
+		wantResource string
+		wantSeverity models.Severity
+	}{
+		{
+			name:         "Owner via object-ID",
+			role:         "Owner",
+			user:         "alice@example.com",
+			objID:        "obj-abc-123\n",
+			wantResource: "Owner",
+			wantSeverity: models.SeverityHigh,
+		},
+		{
+			name:         "Contributor via object-ID",
+			role:         "Contributor",
+			user:         "bob@example.com",
+			objID:        "obj-def-456\n",
+			wantResource: "Contributor",
+		},
 	}
-	assertResource(t, result.Findings, "Owner")
-	for _, f := range result.Findings {
-		if f.Resource == "Owner" && f.Severity != models.SeverityHigh {
-			t.Errorf("Owner role severity = %v; want HIGH", f.Severity)
-		}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			accountPayload := azureAccountJSON("sub-id-123", "my-sub", tc.user)
+			roles := azureRolesJSON([]azureRolePayload{
+				{RoleDefinitionName: tc.role, Scope: "/subscriptions/sub-id-123", PrincipalName: tc.user},
+			})
+			s := scan.NewAzureScanner()
+			s.RunCommandFn = mockAzure(accountPayload, 0, tc.objID, 0, roles, 0)
+			result := s.Scan()
+			if result.Skipped {
+				t.Error("expected skipped=false for authenticated user")
+			}
+			assertResource(t, result.Findings, tc.wantResource)
+			if tc.wantSeverity != "" {
+				for _, f := range result.Findings {
+					if f.Resource == tc.wantResource && f.Severity != tc.wantSeverity {
+						t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
+					}
+				}
+			}
+		})
 	}
-}
-
-func TestAzureScanner_ContributorRole(t *testing.T) {
-	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "bob@example.com")
-	roles := azureRolesJSON([]azureRolePayload{
-		{RoleDefinitionName: "Contributor", Scope: "/subscriptions/sub-id-123", PrincipalName: "bob@example.com"},
-	})
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockAzure(accountPayload, 0, "obj-def-456\n", 0, roles, 0)
-	result := s.Scan()
-	assertResource(t, result.Findings, "Contributor")
 }
 
 func TestAzureScanner_NoHighRiskRole(t *testing.T) {

@@ -251,23 +251,28 @@ func (s *LocalScanner) scanSSHAgent() []models.Finding {
 	}}
 }
 
+// globBasenames globs pattern and returns the total match count and up to 5 basenames.
+func globBasenames(pattern string) (total int, names []string) {
+	files, _ := filepath.Glob(pattern)
+	total = len(files)
+	names = make([]string, 0, min(total, 5))
+	for _, f := range files {
+		if len(names) >= 5 {
+			break
+		}
+		names = append(names, filepath.Base(f))
+	}
+	return total, names
+}
+
 // scanTerraform detects Terraform binary and .tf files in the current working directory.
 func (s *LocalScanner) scanTerraform() []models.Finding {
 	if !s.ToolAvailableFn("terraform") {
 		return nil
 	}
-	cwd := s.workingDir()
-	tfFiles, _ := filepath.Glob(filepath.Join(cwd, "*.tf"))
-	if len(tfFiles) == 0 {
+	total, names := globBasenames(filepath.Join(s.workingDir(), "*.tf"))
+	if total == 0 {
 		return nil
-	}
-	// Build detail from file basenames (up to 5).
-	names := make([]string, 0, min(len(tfFiles), 5))
-	for _, f := range tfFiles {
-		if len(names) >= 5 {
-			break
-		}
-		names = append(names, filepath.Base(f))
 	}
 	return []models.Finding{{
 		Scanner:  "local",
@@ -275,24 +280,16 @@ func (s *LocalScanner) scanTerraform() []models.Finding {
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
 			"An AI agent running in this shell can run Terraform with %d .tf file(s) in the current directory.",
-			len(tfFiles)),
+			total),
 		Detail: strings.Join(names, ", "),
 	}}
 }
 
 // scanEnvFiles detects .env files (and variants) in the current working directory.
 func (s *LocalScanner) scanEnvFiles() []models.Finding {
-	cwd := s.workingDir()
-	envFiles, _ := filepath.Glob(filepath.Join(cwd, ".env*"))
-	if len(envFiles) == 0 {
+	total, names := globBasenames(filepath.Join(s.workingDir(), ".env*"))
+	if total == 0 {
 		return nil
-	}
-	names := make([]string, 0, min(len(envFiles), 5))
-	for _, f := range envFiles {
-		if len(names) >= 5 {
-			break
-		}
-		names = append(names, filepath.Base(f))
 	}
 	return []models.Finding{{
 		Scanner:  "local",
@@ -300,7 +297,7 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
 			"An AI agent running in this shell can read %d .env file(s) in the current directory, "+
-				"which may contain secrets.", len(envFiles)),
+				"which may contain secrets.", total),
 		Detail: strings.Join(names, ", "),
 	}}
 }

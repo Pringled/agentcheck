@@ -183,28 +183,33 @@ func TestJSONFormatter_NoANSICodes(t *testing.T) {
 	}
 }
 
-func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
+// renderMarkdown renders report through MarkdownFormatter and returns the output string.
+func renderMarkdown(t *testing.T, report models.RiskReport) string {
+	t.Helper()
 	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if strings.ContainsRune(buf.String(), '\x1b') {
+	return buf.String()
+}
+
+func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
+	out := renderMarkdown(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical)))
+	if strings.ContainsRune(out, '\x1b') {
 		t.Error("Markdown output must not contain ANSI escape codes")
 	}
 }
 
 func TestMarkdownFormatter_Structure(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	out := buf.String()
-	if !strings.Contains(out, "# agentscan report") {
-		t.Error("Markdown output missing heading '# agentscan report'")
-	}
-	if !strings.Contains(out, "## Summary") {
-		t.Error("Markdown missing '## Summary' section")
-	}
-	if !strings.Contains(out, "## Findings") {
-		t.Error("Markdown missing '## Findings' section")
+	out := renderMarkdown(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)))
+	for _, want := range []string{
+		"# agentscan report",
+		"## Summary",
+		"## Findings",
+		"| Scanner | Resource | Severity | Description |",
+		"OPENAI_API_KEY",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("Markdown missing %q", want)
+		}
 	}
 	for _, dim := range []string{"Critical", "High", "Moderate", "Low"} {
 		if !strings.Contains(out, dim) {
@@ -213,27 +218,11 @@ func TestMarkdownFormatter_Structure(t *testing.T) {
 	}
 }
 
-func TestMarkdownFormatter_FindingsSection(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	out := buf.String()
-	if !strings.Contains(out, "| Scanner | Resource | Severity | Description |") {
-		t.Error("Markdown missing findings table header")
-	}
-	if !strings.Contains(out, "OPENAI_API_KEY") {
-		t.Error("Markdown missing finding resource")
-	}
-}
-
 func TestMarkdownFormatter_SummaryCountsCorrect(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(
+	out := renderMarkdown(t, makeReport(
 		finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh),
 		finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityCritical),
-	)
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	out := buf.String()
+	))
 	if !strings.Contains(out, "| Critical | 1 |") {
 		t.Error("Markdown summary must show '| Critical | 1 |'")
 	}
@@ -246,10 +235,7 @@ func TestMarkdownFormatter_SummaryCountsCorrect(t *testing.T) {
 }
 
 func TestMarkdownFormatter_NoFindings(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport()
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "*No findings*") {
+	if !strings.Contains(renderMarkdown(t, makeReport()), "*No findings*") {
 		t.Error("Markdown must show '*No findings*' placeholder when there are no findings")
 	}
 }
@@ -264,9 +250,7 @@ func TestMarkdownFormatter_SkippedScannersSection(t *testing.T) {
 		}},
 		Summary: models.Summary{ScannersTotal: 1, ScannersSkipped: 1},
 	}
-	var buf bytes.Buffer
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	out := buf.String()
+	out := renderMarkdown(t, report)
 	if !strings.Contains(out, "## Skipped Scanners") {
 		t.Error("Markdown must show '## Skipped Scanners' when scanners were skipped")
 	}
@@ -276,10 +260,8 @@ func TestMarkdownFormatter_SkippedScannersSection(t *testing.T) {
 }
 
 func TestMarkdownFormatter_NoSkippedSection_WhenNoneSkipped(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if strings.Contains(buf.String(), "## Skipped Scanners") {
+	out := renderMarkdown(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)))
+	if strings.Contains(out, "## Skipped Scanners") {
 		t.Error("Markdown must NOT show '## Skipped Scanners' when no scanners were skipped")
 	}
 }
@@ -291,10 +273,8 @@ func TestMarkdownFormatter_EscapesPipeInResource(t *testing.T) {
 		Severity:    models.SeverityHigh,
 		Description: "An AI agent running in this shell can access foo|bar.",
 	}
-	report := makeReport(f)
-	var buf bytes.Buffer
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if strings.Contains(buf.String(), "foo|bar") && !strings.Contains(buf.String(), `foo\|bar`) {
+	out := renderMarkdown(t, makeReport(f))
+	if strings.Contains(out, "foo|bar") && !strings.Contains(out, `foo\|bar`) {
 		t.Error("pipe characters in resource must be escaped as \\| in Markdown")
 	}
 }

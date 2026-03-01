@@ -47,7 +47,8 @@ type Summary struct {
 }
 
 // RiskReport is the top-level result of a full agentscan scan.
+// Summary is declared first so that JSON encoding emits "summary" before "scan_results".
 type RiskReport struct {
-	ScanResults []ScanResult `json:"scan_results"`
 	Summary     Summary      `json:"summary"`
+	ScanResults []ScanResult `json:"scan_results"`
 }
