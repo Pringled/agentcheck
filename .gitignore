@@ -2,6 +2,8 @@
 # https://github.com/github/gitignore/blob/main/community/Golang/Go.AllowList.gitignore
 #
 # Binaries for programs and plugins
+/agentscan
+/agentscan-*
 *.exe
 *.exe~
 *.dll
@@ -26,6 +28,12 @@ go.work.sum
 
 # env file
 .env
+
+# Local scripts (demo, scratch) — never committed
+/local/
+
+# Local planning artifacts — keep locally, never committed
+/.planning/
 
 # Editor/IDE
 # .idea/

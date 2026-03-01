@@ -1,0 +1,45 @@
+version: "2"
+
+linters:
+  default: none
+  enable:
+    # --- Correctness ---
+    - errcheck       # unhandled errors
+    - govet          # go vet (shadowing, printf mismatches, etc.)
+    - staticcheck    # broad static analysis (replaces megacheck/gosimple/unused)
+    - ineffassign    # assignments whose value is never used
+
+    # --- Style ---
+    - misspell       # common English spelling errors in comments/strings
+
+    # --- Security ---
+    - gosec          # common security issues (G-prefixed rules)
+
+    # --- Complexity ---
+    - cyclop         # cyclomatic complexity per function
+
+  settings:
+    cyclop:
+      max-complexity: 15
+
+    gosec:
+      excludes:
+        # G204: RunCommand builds commands internally, not from user input
+        - G204
+
+  exclusions:
+    rules:
+      # Don't flag test files for gosec (intentional fake secrets in tests)
+      - path: "_test\\.go"
+        linters:
+          - gosec
+
+formatters:
+  enable:
+    - gofmt          # standard formatting
+    - goimports      # import grouping (stdlib | external | internal)
+
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Pringled/agentscan
