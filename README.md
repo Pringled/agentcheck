@@ -77,19 +77,19 @@ Now every agent session starts with a 3-second scan.
 | AWS        | Active credentials and whether they carry admin-level policies    |
 | GCP        | Active account and whether it holds owner or editor roles         |
 | Azure      | Active subscription and Owner / Contributor role assignments      |
-| API Keys   | 40+ env vars and credential files — OpenAI, Stripe, GitHub, etc. |
+| API Keys   | 40+ env vars and credential files (OpenAI, Stripe, GitHub, etc.) |
 | Kubernetes | Active context, whether it points at a prod cluster              |
 | Local      | Docker daemon, SSH keys, Terraform state, .env files             |
 
-Missing tools (e.g. no `gcloud` installed) are shown as SKIPPED — not errors.
+Missing tools (e.g. no `gcloud` installed) are shown as SKIPPED, not errors.
 
 ## Risk Scores
 
 Every scan produces three independent 0–10 scores:
 
-- **Financial** — keys and roles with spending power
-- **Mutation** — permissions to modify infrastructure or data
-- **Secret Exposure** — credentials accessible to the agent
+- **Financial**: keys and roles with spending power
+- **Mutation**: permissions to modify infrastructure or data
+- **Secret Exposure**: credentials accessible to the agent
 
 Each maps to LOW / MODERATE / HIGH / CRITICAL.
 
@@ -120,10 +120,10 @@ Exit code `1` when threshold is met, `0` otherwise.
 
 ## Privacy & Security
 
-- **Read-only** — zero writes to disk, environment, or cloud
-- **No key values** — presence-only detection; secret values never appear in output
-- **No direct API calls** — invokes your existing CLI sessions (`gcloud`, `aws`, `az`), which may make calls using your existing credentials
-- **Fast** — full scan in < 3 seconds via concurrent execution
+- **Read-only.** Zero writes to disk, environment, or cloud.
+- **No key values.** Presence-only detection; secret values never appear in output.
+- **No direct API calls.** Invokes your existing CLI sessions (`gcloud`, `aws`, `az`), which may make calls using your existing credentials.
+- **Fast.** Full scan in under 3 seconds via concurrent execution.
 
 ## Install
 

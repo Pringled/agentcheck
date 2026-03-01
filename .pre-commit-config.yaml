@@ -1,5 +1,4 @@
 repos:
-  # Generic file hygiene (same hooks as your Python setup)
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v5.0.0
     hooks:
@@ -10,13 +9,11 @@ repos:
       - id: check-yaml
       - id: check-json
 
-  # go mod tidy — keeps go.mod / go.sum in sync (fails if they drift)
   - repo: https://github.com/dnephin/pre-commit-golang
     rev: v0.5.1
     hooks:
       - id: go-mod-tidy
 
-  # golangci-lint — formatting + static analysis in one pass
   - repo: https://github.com/golangci/golangci-lint
     rev: v2.1.6
     hooks:

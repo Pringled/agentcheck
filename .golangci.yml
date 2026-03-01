@@ -24,7 +24,7 @@ linters:
 
     gosec:
       excludes:
-        # G204: subprocess launched with variable — intentional in RunCommand
+        # G204: RunCommand builds commands internally, not from user input
         - G204
 
   exclusions:
