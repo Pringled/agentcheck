@@ -3,18 +3,13 @@ package scan_test
 import (
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
-// ---------------------------------------------------------------------------
-// APIKeyScanner — HighRiskEnvKeys coverage
-// ---------------------------------------------------------------------------
-
-func TestAPIKeyScanner_HighRiskEnvKeysSliceContainsKnownKeys(t *testing.T) {
+func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 	known := []string{
 		"OPENAI_API_KEY",
 		"ANTHROPIC_API_KEY",
@@ -26,15 +21,11 @@ func TestAPIKeyScanner_HighRiskEnvKeysSliceContainsKnownKeys(t *testing.T) {
 		"DATABASE_URL",
 	}
 	for _, key := range known {
-		if !slices.Contains(scan.HighRiskEnvKeys, key) {
+		if !scan.HighRiskEnvKeys[key] {
 			t.Errorf("HighRiskEnvKeys missing expected key: %q", key)
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// APIKeyScanner — env-var detection
-// ---------------------------------------------------------------------------
 
 func TestAPIKeyScanner_DetectsEnvKey(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-test-not-a-real-key")
@@ -59,23 +50,21 @@ func TestAPIKeyScanner_NeverStoresSecretValue(t *testing.T) {
 }
 
 func TestAPIKeyScanner_EmptyEnvNoFindings(t *testing.T) {
-	// Unset all high-risk env keys for this subtest.
-	for _, key := range scan.HighRiskEnvKeys {
+	// Unset all high-risk env keys and use an empty temp home dir so we can
+	// assert zero findings cleanly without interference from the test runner's
+	// real credential files.
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
-	s := &scan.APIKeyScanner{HomeDir: "/nonexistent-home-path-xyz"}
+	s := &scan.APIKeyScanner{HomeDir: t.TempDir()}
 	result := s.Scan()
 
 	if result.Skipped {
 		t.Error("APIKeyScanner must never return skipped=true")
 	}
-	// No env-key findings expected (credential file findings may still appear
-	// on the test runner's system, but with a non-existent HomeDir they won't).
-	for _, f := range result.Findings {
-		if f.Resource == "OPENAI_API_KEY" || f.Resource == "STRIPE_SECRET_KEY" {
-			t.Errorf("unexpected high-risk key finding for cleared env: %q", f.Resource)
-		}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings with no env keys and empty home dir, got %d: %v", len(result.Findings), resourceSet(result.Findings))
 	}
 }
 
@@ -92,12 +81,7 @@ func TestAPIKeyScanner_MultipleKeys(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// APIKeyScanner — credential file detection
-// ---------------------------------------------------------------------------
-
 func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
-	// Create a temp home dir with a fake .aws/credentials file.
 	home := t.TempDir()
 	awsDir := filepath.Join(home, ".aws")
 	if err := os.MkdirAll(awsDir, 0o700); err != nil {
@@ -108,8 +92,7 @@ func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
 
-	// Clear all env keys so only the file finding appears.
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -131,7 +114,7 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -139,14 +122,13 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 	result := s.Scan()
 
 	assertNoSecretValue(t, result.Findings, secretContent)
-	// The path itself must appear (presence detection is correct).
 	assertResource(t, result.Findings, credFile)
 }
 
 func TestAPIKeyScanner_NoCredentialFileNoFinding(t *testing.T) {
 	home := t.TempDir() // empty home dir; no credential files
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -168,7 +150,7 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 		t.Fatalf("failed to create gcloud dir: %v", err)
 	}
 
-	for _, key := range scan.HighRiskEnvKeys {
+	for key := range scan.HighRiskEnvKeys {
 		t.Setenv(key, "")
 	}
 
@@ -176,18 +158,6 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 	result := s.Scan()
 
 	assertResource(t, result.Findings, gcloudDir)
-}
-
-// ---------------------------------------------------------------------------
-// APIKeyScanner — never skipped
-// ---------------------------------------------------------------------------
-
-func TestAPIKeyScanner_NeverSkipped(t *testing.T) {
-	s := scan.NewAPIKeyScanner()
-	result := s.Scan()
-	if result.Skipped {
-		t.Error("APIKeyScanner.Scan() must never return skipped=true")
-	}
 }
 
 func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {

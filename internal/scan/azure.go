@@ -55,18 +55,18 @@ func (s *AzureScanner) Scan() models.ScanResult {
 	// Step 1: Detect active subscription
 	stdout, _, rc := s.RunCommandFn([]string{"az", "account", "show", "--output", "json"})
 	if rc == RCNotFound {
-		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az CLI not installed")}
+		return skipped("azure", "az CLI not installed")
 	}
 	if rc == RCTimeout {
-		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az: account show timed out")}
+		return skipped("azure", "az: account show timed out")
 	}
 	if rc != 0 {
-		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az: not logged in")}
+		return skipped("azure", "az: not logged in")
 	}
 
 	var account azureAccount
 	if err := json.Unmarshal([]byte(stdout), &account); err != nil {
-		return models.ScanResult{ScannerName: "azure", Skipped: true, SkipReason: strPtr("az: output parse error")}
+		return skipped("azure", "az: output parse error")
 	}
 
 	subscriptionID := account.ID

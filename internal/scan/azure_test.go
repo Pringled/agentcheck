@@ -2,16 +2,12 @@ package scan_test
 
 import (
 	"encoding/json"
-	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/scan"
 )
-
-// ---------------------------------------------------------------------------
-// AzureScanner test helpers
-// ---------------------------------------------------------------------------
 
 type azureAccountPayload struct {
 	ID   string `json:"id"`
@@ -61,43 +57,31 @@ func mockAzure(
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — skip conditions
-// ---------------------------------------------------------------------------
-
-func TestAzureScanner_SkippedWhenNotInstalled(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when az CLI not installed")
+func TestAzureScanner_SkipConditions(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		stderr string
+		rc     int
+	}{
+		{"not installed", "", "", scan.RCNotFound},
+		{"timeout", "", "", scan.RCTimeout},
+		{"not logged in", "", "Please run az login", 1},
 	}
-	if result.SkipReason == nil || *result.SkipReason == "" {
-		t.Error("SkipReason must be set when az CLI not installed")
-	}
-}
-
-func TestAzureScanner_SkippedOnTimeout(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCTimeout)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true on timeout")
-	}
-}
-
-func TestAzureScanner_SkippedWhenNotLoggedIn(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "Please run az login", 1)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when not logged in")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewAzureScanner()
+			s.RunCommandFn = mockRC(tc.stdout, tc.stderr, tc.rc)
+			result := s.Scan()
+			if !result.Skipped {
+				t.Errorf("expected skipped=true for %q", tc.name)
+			}
+			if result.SkipReason == nil || *result.SkipReason == "" {
+				t.Error("SkipReason must be non-empty when skipped")
+			}
+		})
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AzureScanner — missing signed-in user
-// ---------------------------------------------------------------------------
 
 func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 	// account show returns valid JSON but user.name is empty.
@@ -119,10 +103,6 @@ func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 		t.Errorf("expected UNCERTAIN finding for missing user.name; got %v", resourceSet(result.Findings))
 	}
 }
-
-// ---------------------------------------------------------------------------
-// AzureScanner — high-risk roles via object ID (server-side scoping)
-// ---------------------------------------------------------------------------
 
 func TestAzureScanner_OwnerRoleViaObjectID(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
@@ -171,10 +151,6 @@ func TestAzureScanner_NoHighRiskRole(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — fallback (no object ID, client-side principalName filter)
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 	// object-ID resolution fails (objectIDRC = 1) → client-side filter
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
@@ -186,7 +162,7 @@ func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 	s.RunCommandFn = mockAzure(accountPayload, 0, "", 1, roles, 0)
 	result := s.Scan()
 
-	// Should contain the fallback uncertainty UNCERTAIN finding + the Owner HIGH finding.
+	// Should contain the fallback UNCERTAIN finding + the Owner HIGH finding.
 	var foundOwner, foundUncertain bool
 	for _, f := range result.Findings {
 		if f.Resource == "Owner" && f.Severity == models.SeverityHigh {
@@ -221,10 +197,6 @@ func TestAzureScanner_FallbackFilterNonMatchingUser(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — role listing failure
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_RoleListingFailureProducesUncertainFinding(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
 	s := scan.NewAzureScanner()
@@ -245,10 +217,6 @@ func TestAzureScanner_RoleListingFailureProducesUncertainFinding(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// AzureScanner — detail contains principal and scope
-// ---------------------------------------------------------------------------
-
 func TestAzureScanner_DetailContainsPrincipalAndScope(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
 	roles := azureRolesJSON([]azureRolePayload{
@@ -260,31 +228,14 @@ func TestAzureScanner_DetailContainsPrincipalAndScope(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "Owner" {
-			if !containsStr(f.Detail, "alice@example.com") {
+			if !strings.Contains(f.Detail, "alice@example.com") {
 				t.Errorf("Detail should contain principal name; got %q", f.Detail)
 			}
-			if !containsStr(f.Detail, "/subscriptions/sub-id-123") {
+			if !strings.Contains(f.Detail, "/subscriptions/sub-id-123") {
 				t.Errorf("Detail should contain scope; got %q", f.Detail)
 			}
 			return
 		}
 	}
 	t.Error("no Owner finding")
-}
-
-// ---------------------------------------------------------------------------
-// AzureScanner — SkipReason is *string (not plain string)
-// ---------------------------------------------------------------------------
-
-func TestAzureScanner_SkipReasonDereferenced(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if result.SkipReason == nil {
-		t.Fatal("SkipReason must not be nil when skipped")
-	}
-	if *result.SkipReason == "" {
-		t.Error("*SkipReason must not be empty")
-	}
-	_ = fmt.Sprintf("skip reason: %s", *result.SkipReason) // dereference compiles OK
 }

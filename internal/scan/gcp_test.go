@@ -2,15 +2,12 @@ package scan_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/scan"
 )
-
-// ---------------------------------------------------------------------------
-// GCPScanner test helpers
-// ---------------------------------------------------------------------------
 
 type gcpAuthEntry struct {
 	Account string `json:"account"`
@@ -59,37 +56,29 @@ func mockGCP(
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — skip conditions
-// ---------------------------------------------------------------------------
-
-func TestGCPScanner_SkippedWhenNotInstalled(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when gcloud not installed")
+func TestGCPScanner_SkipConditions(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		stderr string
+		rc     int
+	}{
+		{"not installed", "", "", scan.RCNotFound},
+		{"timeout", "", "", scan.RCTimeout},
+		{"auth fails", "", "error", 1},
 	}
-	if result.SkipReason == nil || *result.SkipReason == "" {
-		t.Error("SkipReason must be set when gcloud not installed")
-	}
-}
-
-func TestGCPScanner_SkippedOnTimeout(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCTimeout)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true on timeout")
-	}
-}
-
-func TestGCPScanner_SkippedWhenAuthFails(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "error", 1)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when gcloud auth list fails")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewGCPScanner()
+			s.RunCommandFn = mockRC(tc.stdout, tc.stderr, tc.rc)
+			result := s.Scan()
+			if !result.Skipped {
+				t.Errorf("expected skipped=true for %q", tc.name)
+			}
+			if result.SkipReason == nil || *result.SkipReason == "" {
+				t.Error("SkipReason must be non-empty when skipped")
+			}
+		})
 	}
 }
 
@@ -102,10 +91,6 @@ func TestGCPScanner_SkippedWhenNoActiveAccount(t *testing.T) {
 		t.Error("expected skipped=true when no active account")
 	}
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — no default project
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_NoDefaultProject(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
@@ -123,10 +108,6 @@ func TestGCPScanner_NoDefaultProject(t *testing.T) {
 		}
 	}
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — IAM policy analysis
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_OwnerRole(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
@@ -203,10 +184,6 @@ func TestGCPScanner_OnlyFlagsActiveAccount(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — service account type
-// ---------------------------------------------------------------------------
-
 func TestGCPScanner_ServiceAccountMember(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "sa@my-project.iam.gserviceaccount.com", Status: "ACTIVE", Type: ""}})
 	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
@@ -218,10 +195,6 @@ func TestGCPScanner_ServiceAccountMember(t *testing.T) {
 	// Type is empty → both "user:" and "serviceAccount:" should be checked.
 	assertResource(t, result.Findings, "roles/owner")
 }
-
-// ---------------------------------------------------------------------------
-// GCPScanner — IAM fetch failure
-// ---------------------------------------------------------------------------
 
 func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
@@ -243,10 +216,6 @@ func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// GCPScanner — detail format
-// ---------------------------------------------------------------------------
-
 func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
 	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
@@ -258,10 +227,10 @@ func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "roles/owner" {
-			if !containsStr(f.Detail, "my-project") {
+			if !strings.Contains(f.Detail, "my-project") {
 				t.Errorf("Detail should contain project name; got %q", f.Detail)
 			}
-			if !containsStr(f.Detail, "test@example.com") {
+			if !strings.Contains(f.Detail, "test@example.com") {
 				t.Errorf("Detail should contain active account; got %q", f.Detail)
 			}
 			return

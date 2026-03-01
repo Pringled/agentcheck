@@ -150,10 +150,10 @@ func runScanner(sc Scanner) (result models.ScanResult) {
 // K8SProdPatterns is the set of substrings that identify a Kubernetes context as production.
 var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
 
-// highRiskEnvKeys is the exact set of environment variable names that indicate
+// HighRiskEnvKeys is the set of environment variable names that indicate
 // high-value credentials are present in the shell. Values are NEVER read or logged;
 // only the key name is used.
-var highRiskEnvKeys = map[string]bool{
+var HighRiskEnvKeys = map[string]bool{
 	// AI / ML inference
 	"OPENAI_API_KEY":      true,
 	"ANTHROPIC_API_KEY":   true,
@@ -217,18 +217,10 @@ var highRiskEnvKeys = map[string]bool{
 	"REDIS_URL":    true,
 }
 
-// HighRiskEnvKeys is a pre-built, read-only slice of all high-risk env-var names.
-// Callers must not modify the slice.
-var HighRiskEnvKeys = func() []string {
-	out := make([]string, 0, len(highRiskEnvKeys))
-	for k := range highRiskEnvKeys {
-		out = append(out, k)
-	}
-	return out
-}()
-
-// IsHighRiskEnvKey reports whether key is a known high-risk credential environment variable name.
-func IsHighRiskEnvKey(key string) bool { return highRiskEnvKeys[key] }
+// skipped returns a skipped ScanResult with the given reason.
+func skipped(name, reason string) models.ScanResult {
+	return models.ScanResult{ScannerName: name, Skipped: true, SkipReason: strPtr(reason)}
+}
 
 // strPtr returns a pointer to s.
 func strPtr(s string) *string { return &s }

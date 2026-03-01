@@ -11,10 +11,6 @@ import (
 	"github.com/Pringled/agentscan/internal/scoring"
 )
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
 func makeReport(findings ...models.Finding) models.RiskReport {
 	var results []models.ScanResult
 	if len(findings) > 0 {
@@ -35,43 +31,38 @@ func finding(resource, scanner string, sev models.Severity) models.Finding {
 	}
 }
 
-func skipReason(s string) *string { return &s }
-
-// ---------------------------------------------------------------------------
-// JSON formatter
-// ---------------------------------------------------------------------------
+// renderJSON renders report through JSONFormatter and returns the raw JSON bytes.
+func renderJSON(t *testing.T, report models.RiskReport) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
+		t.Fatalf("JSONFormatter.Render error: %v", err)
+	}
+	return buf.Bytes()
+}
 
 func TestJSONFormatter_TopLevelKeys(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport()
-	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
+	raw := renderJSON(t, makeReport())
 	var obj map[string]interface{}
-	if err := json.Unmarshal(buf.Bytes(), &obj); err != nil {
-		t.Fatalf("invalid JSON: %v\n%s", err, buf.String())
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		t.Fatalf("invalid JSON: %v\n%s", err, raw)
 	}
-	if _, ok := obj["scores"]; !ok {
-		t.Error("JSON missing top-level 'scores' key")
-	}
-	if _, ok := obj["scan_results"]; !ok {
-		t.Error("JSON missing top-level 'scan_results' key")
+	for _, key := range []string{"scores", "scan_results"} {
+		if _, ok := obj[key]; !ok {
+			t.Errorf("JSON missing top-level key %q", key)
+		}
 	}
 }
 
 func TestJSONFormatter_ScoresShape(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
-	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
+	raw := renderJSON(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)))
 	var obj struct {
 		Scores map[string]struct {
 			Score float64 `json:"score"`
 			Label string  `json:"label"`
 		} `json:"scores"`
 	}
-	if err := json.Unmarshal(buf.Bytes(), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	for _, key := range []string{"financial", "mutation", "secret_exposure"} {
@@ -82,11 +73,7 @@ func TestJSONFormatter_ScoresShape(t *testing.T) {
 }
 
 func TestJSONFormatter_FindingFields(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityHigh))
-	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
+	raw := renderJSON(t, makeReport(finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityHigh)))
 	var obj struct {
 		ScanResults []struct {
 			Findings []struct {
@@ -97,7 +84,7 @@ func TestJSONFormatter_FindingFields(t *testing.T) {
 			} `json:"findings"`
 		} `json:"scan_results"`
 	}
-	if err := json.Unmarshal(buf.Bytes(), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if len(obj.ScanResults) == 0 || len(obj.ScanResults[0].Findings) == 0 {
@@ -109,18 +96,6 @@ func TestJSONFormatter_FindingFields(t *testing.T) {
 	}
 	if f.Severity != "HIGH" {
 		t.Errorf("severity = %q; want HIGH", f.Severity)
-	}
-}
-
-func TestJSONFormatter_NoANSICodes(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
-	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
-	// ANSI escape sequences start with ESC (0x1b)
-	if strings.ContainsRune(buf.String(), '\x1b') {
-		t.Error("JSON output must not contain ANSI escape codes")
 	}
 }
 
@@ -136,17 +111,14 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 		Mutation:       &models.RiskScore{Score: 0, Label: models.SeverityLow},
 		SecretExposure: &models.RiskScore{Score: 0, Label: models.SeverityLow},
 	}
-	var buf bytes.Buffer
-	if err := (output.JSONFormatter{Out: &buf}).Render(report); err != nil {
-		t.Fatalf("Render error: %v", err)
-	}
+	raw := renderJSON(t, report)
 	var obj struct {
 		ScanResults []struct {
 			Skipped    bool    `json:"skipped"`
 			SkipReason *string `json:"skip_reason"`
 		} `json:"scan_results"`
 	}
-	if err := json.Unmarshal(buf.Bytes(), &obj); err != nil {
+	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if len(obj.ScanResults) == 0 {
@@ -160,24 +132,31 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// Markdown formatter
-// ---------------------------------------------------------------------------
-
-func TestMarkdownFormatter_Heading(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport()
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "# agentscan report") {
-		t.Error("Markdown output missing heading '# agentscan report'")
+func TestJSONFormatter_NoANSICodes(t *testing.T) {
+	raw := renderJSON(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical)))
+	// ANSI escape sequences start with ESC (0x1b)
+	if strings.ContainsRune(string(raw), '\x1b') {
+		t.Error("JSON output must not contain ANSI escape codes")
 	}
 }
 
-func TestMarkdownFormatter_RiskScoresSection(t *testing.T) {
+func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
+	var buf bytes.Buffer
+	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
+	(output.MarkdownFormatter{Out: &buf}).Render(report)
+	if strings.ContainsRune(buf.String(), '\x1b') {
+		t.Error("Markdown output must not contain ANSI escape codes")
+	}
+}
+
+func TestMarkdownFormatter_Structure(t *testing.T) {
 	var buf bytes.Buffer
 	report := makeReport()
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
 	out := buf.String()
+	if !strings.Contains(out, "# agentscan report") {
+		t.Error("Markdown output missing heading '# agentscan report'")
+	}
 	if !strings.Contains(out, "## Risk Scores") {
 		t.Error("Markdown missing '## Risk Scores' section")
 	}
@@ -262,19 +241,6 @@ func TestMarkdownFormatter_EscapesPipeInResource(t *testing.T) {
 		t.Error("pipe characters in resource must be escaped as \\| in Markdown")
 	}
 }
-
-func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if strings.ContainsRune(buf.String(), '\x1b') {
-		t.Error("Markdown output must not contain ANSI escape codes")
-	}
-}
-
-// ---------------------------------------------------------------------------
-// Table formatter (smoke tests: visual output; no ANSI check since color.NoColor may be off)
-// ---------------------------------------------------------------------------
 
 func TestTableFormatter_NoFindings(t *testing.T) {
 	var buf bytes.Buffer

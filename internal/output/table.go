@@ -241,29 +241,16 @@ func renderSummaryPanel(w io.Writer, report models.RiskReport) {
 
 // recommendation returns a one-line recommendation based on the highest risk score.
 func recommendation(report models.RiskReport) string {
-	var scores []*models.RiskScore
-	if report.Financial != nil {
-		scores = append(scores, report.Financial)
-	}
-	if report.Mutation != nil {
-		scores = append(scores, report.Mutation)
-	}
-	if report.SecretExposure != nil {
-		scores = append(scores, report.SecretExposure)
-	}
-	if len(scores) == 0 {
-		return "Environment looks safe for AI agent use."
-	}
-	highest := scores[0]
-	for _, s := range scores[1:] {
-		if s.Score > highest.Score {
-			highest = s
+	highest := 0.0
+	for _, s := range []*models.RiskScore{report.Financial, report.Mutation, report.SecretExposure} {
+		if s != nil && s.Score > highest {
+			highest = s.Score
 		}
 	}
-	switch highest.Label {
-	case models.SeverityCritical, models.SeverityHigh:
+	switch {
+	case highest >= 6.0:
 		return "Action required: reduce privileges before running AI agents."
-	case models.SeverityModerate:
+	case highest >= 3.0:
 		return "Caution: consider reducing cloud or key exposure before agent sessions."
 	default:
 		return "Environment looks safe for AI agent use."

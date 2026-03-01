@@ -77,19 +77,19 @@ func (s *GCPScanner) Scan() models.ScanResult {
 	// Step 1: Check installation and authentication
 	stdout, _, rc := s.RunCommandFn([]string{"gcloud", "auth", "list", "--format=json"})
 	if rc == RCNotFound {
-		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud CLI not installed")}
+		return skipped("gcp", "gcloud CLI not installed")
 	}
 	if rc == RCTimeout {
-		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: auth list timed out")}
+		return skipped("gcp", "gcloud: auth list timed out")
 	}
 	if rc != 0 {
-		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: auth list failed")}
+		return skipped("gcp", "gcloud: auth list failed")
 	}
 
 	// Step 2: Parse authentication state. gcloud returns [] (exit 0) when not authenticated.
 	var accounts []gcpAuthEntry
 	if err := json.Unmarshal([]byte(stdout), &accounts); err != nil {
-		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: output parse error")}
+		return skipped("gcp", "gcloud: output parse error")
 	}
 
 	var active []gcpAuthEntry
@@ -99,7 +99,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		}
 	}
 	if len(active) == 0 {
-		return models.ScanResult{ScannerName: "gcp", Skipped: true, SkipReason: strPtr("gcloud: no active authenticated account")}
+		return skipped("gcp", "gcloud: no active authenticated account")
 	}
 
 	activeAccount := active[0].Account
