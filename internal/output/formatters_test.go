@@ -85,8 +85,10 @@ func TestJSONFormatter_FindingFields(t *testing.T) {
 	var obj struct {
 		ScanResults []struct {
 			Findings []struct {
-				Resource string `json:"resource"`
-				Severity string `json:"severity"`
+				Resource    string  `json:"resource"`
+				Severity    string  `json:"severity"`
+				Description string  `json:"description"`
+				Detail      *string `json:"detail"`
 			} `json:"findings"`
 		} `json:"scan_results"`
 	}
@@ -138,37 +140,26 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 	}
 }
 
-// ---------------------------------------------------------------------------
-// No ANSI codes (JSON + Markdown)
-// ---------------------------------------------------------------------------
-
-func TestFormatters_NoANSICodes(t *testing.T) {
-	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
-	cases := []struct {
-		name   string
-		render func() string
-	}{
-		{"JSON", func() string {
-			return string(renderJSON(t, report))
-		}},
-		{"Markdown", func() string {
-			var buf bytes.Buffer
-			(output.MarkdownFormatter{Out: &buf}).Render(report)
-			return buf.String()
-		}},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if strings.ContainsRune(tc.render(), '\x1b') {
-				t.Errorf("%s output must not contain ANSI escape codes", tc.name)
-			}
-		})
+func TestJSONFormatter_NoANSICodes(t *testing.T) {
+	raw := renderJSON(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical)))
+	// ANSI escape sequences start with ESC (0x1b)
+	if strings.ContainsRune(string(raw), '\x1b') {
+		t.Error("JSON output must not contain ANSI escape codes")
 	}
 }
 
 // ---------------------------------------------------------------------------
 // Markdown formatter
 // ---------------------------------------------------------------------------
+
+func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
+	var buf bytes.Buffer
+	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical))
+	(output.MarkdownFormatter{Out: &buf}).Render(report)
+	if strings.ContainsRune(buf.String(), '\x1b') {
+		t.Error("Markdown output must not contain ANSI escape codes")
+	}
+}
 
 func TestMarkdownFormatter_Structure(t *testing.T) {
 	var buf bytes.Buffer
