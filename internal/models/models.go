@@ -5,10 +5,11 @@ package models
 type Severity string
 
 const (
-	SeverityLow      Severity = "LOW"
-	SeverityModerate Severity = "MODERATE"
-	SeverityHigh     Severity = "HIGH"
-	SeverityCritical Severity = "CRITICAL"
+	SeverityUncertain Severity = "UNCERTAIN" // check could not complete — unknown risk
+	SeverityLow       Severity = "LOW"
+	SeverityModerate  Severity = "MODERATE"
+	SeverityHigh      Severity = "HIGH"
+	SeverityCritical  Severity = "CRITICAL"
 )
 
 // Finding represents a single security concern detected during a scan.

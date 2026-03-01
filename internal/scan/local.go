@@ -98,12 +98,12 @@ var simpleToolChecks = []toolCheck{
 	},
 }
 
-// timeoutFinding builds a LOW severity timeout finding for a tool check that could not complete.
+// timeoutFinding builds an UNCERTAIN severity finding for a tool check that could not complete.
 func timeoutFinding(resource, description string) models.Finding {
 	return models.Finding{
 		Scanner:     "local",
 		Resource:    resource,
-		Severity:    models.SeverityLow,
+		Severity:    models.SeverityUncertain,
 		Description: description,
 	}
 }

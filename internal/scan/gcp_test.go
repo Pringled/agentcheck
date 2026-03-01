@@ -234,12 +234,12 @@ func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	}
 	found := false
 	for _, f := range result.Findings {
-		if f.Severity == models.SeverityLow {
+		if f.Severity == models.SeverityUncertain {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("expected LOW finding when IAM fetch fails; got %v", resourceSet(result.Findings))
+		t.Errorf("expected UNCERTAIN finding when IAM fetch fails; got %v", resourceSet(result.Findings))
 	}
 }
 

@@ -89,7 +89,7 @@ func (s *AzureScanner) Scan() models.ScanResult {
 				{
 					Scanner:  "azure",
 					Resource: subscriptionID,
-					Severity: models.SeverityLow,
+					Severity: models.SeverityUncertain,
 					Description: fmt.Sprintf(
 						"An AI agent running in this shell is authenticated to Azure subscription "+
 							"'%s' but the signed-in identity could not be determined. "+
@@ -142,7 +142,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 			{
 				Scanner:  "azure",
 				Resource: subscriptionID,
-				Severity: models.SeverityLow,
+				Severity: models.SeverityUncertain,
 				Description: fmt.Sprintf(
 					"An AI agent running in this shell is authenticated to Azure subscription "+
 						"'%s' but role assignments could not be listed.",
@@ -164,7 +164,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 		findings = append(findings, models.Finding{
 			Scanner:  "azure",
 			Resource: subscriptionID,
-			Severity: models.SeverityLow,
+			Severity: models.SeverityUncertain,
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell is authenticated to Azure subscription "+
 					"'%s'. Group-inherited role assignments could not be verified "+

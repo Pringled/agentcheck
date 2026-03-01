@@ -150,11 +150,20 @@ func Compute(scanResults []models.ScanResult) models.RiskReport {
 	}
 }
 
+// uncertainWeight is the flat weight added per UNCERTAIN finding to each risk dimension.
+// UNCERTAIN means the check could not complete (e.g. timeout) — unknown ≠ safe.
+const uncertainWeight = 1.0
+
 // financial computes the Financial risk score from findings.
 // Adds weight per finding whose resource matches a key in financialWeights, capped at 10.0.
+// UNCERTAIN findings each contribute a small flat weight (uncertainWeight).
 func financial(findings []models.Finding) models.RiskScore {
 	raw := 0.0
 	for _, f := range findings {
+		if f.Severity == models.SeverityUncertain {
+			raw += uncertainWeight
+			continue
+		}
 		if weight, ok := FinancialWeight(f.Resource); ok {
 			raw += weight
 		}
@@ -166,6 +175,7 @@ func financial(findings []models.Finding) models.RiskScore {
 // mutation computes the Mutation risk score from findings.
 //
 // Scoring rules (in priority order):
+//   - UNCERTAIN findings → flat uncertainWeight (+1)
 //   - kubectl:wildcard: prefix → +3
 //   - kubectl: prefix (non-wildcard) → +3 if prod context, else +1
 //   - Exact match in mutationWeights → add weight
@@ -174,6 +184,10 @@ func financial(findings []models.Finding) models.RiskScore {
 func mutation(findings []models.Finding) models.RiskScore {
 	raw := 0.0
 	for _, f := range findings {
+		if f.Severity == models.SeverityUncertain {
+			raw += uncertainWeight
+			continue
+		}
 		resource := f.Resource
 		switch {
 		case strings.HasPrefix(resource, K8SWildcardPrefix):
@@ -206,6 +220,7 @@ func mutation(findings []models.Finding) models.RiskScore {
 // secretExposure computes the Secret Exposure risk score from findings.
 //
 // Scoring rules:
+//   - UNCERTAIN findings each contribute a flat uncertainWeight (+1).
 //   - Each distinct resource in HighRiskEnvKeys adds SecretEnvWeight (+2).
 //   - .env file resource adds +2.
 //   - Score capped at SecretScoreCap (10).
@@ -216,6 +231,11 @@ func secretExposure(findings []models.Finding) models.RiskScore {
 	seen := make(map[string]struct{})
 
 	for _, f := range findings {
+		if f.Severity == models.SeverityUncertain {
+			raw += uncertainWeight
+			continue
+		}
+
 		resource := f.Resource
 		if _, already := seen[resource]; already {
 			continue

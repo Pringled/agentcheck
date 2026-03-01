@@ -15,15 +15,18 @@ import (
 
 // Severity colour styles — mirror the Python Rich palette.
 var (
-	styleLow      = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))            // green
-	styleModerate = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))            // yellow
-	styleHigh     = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))            // red
-	styleCritical = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true) // bold red
+	styleUncertain = lipgloss.NewStyle().Foreground(lipgloss.Color("8"))            // grey
+	styleLow       = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))            // green
+	styleModerate  = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))            // yellow
+	styleHigh      = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))            // red
+	styleCritical  = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true) // bold red
 )
 
 // severityStyle returns the lipgloss style for a given severity.
 func severityStyle(s models.Severity) lipgloss.Style {
 	switch s {
+	case models.SeverityUncertain:
+		return styleUncertain
 	case models.SeverityLow:
 		return styleLow
 	case models.SeverityModerate:

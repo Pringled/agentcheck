@@ -131,7 +131,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		findings = append(findings, models.Finding{
 			Scanner:  "gcp",
 			Resource: activeAccount + " @ " + project,
-			Severity: models.SeverityLow,
+			Severity: models.SeverityUncertain,
 			Description: fmt.Sprintf(
 				"An AI agent running in this shell has an active GCP account (%s) on project %s.",
 				activeAccount, project),

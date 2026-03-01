@@ -99,7 +99,7 @@ func TestAzureScanner_SkippedWhenNotLoggedIn(t *testing.T) {
 // AzureScanner — missing signed-in user
 // ---------------------------------------------------------------------------
 
-func TestAzureScanner_MissingUserNameProducesLowFinding(t *testing.T) {
+func TestAzureScanner_MissingUserNameProducesUncertainFinding(t *testing.T) {
 	// account show returns valid JSON but user.name is empty.
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "")
 	s := scan.NewAzureScanner()
@@ -111,12 +111,12 @@ func TestAzureScanner_MissingUserNameProducesLowFinding(t *testing.T) {
 	}
 	found := false
 	for _, f := range result.Findings {
-		if f.Severity == models.SeverityLow && f.Resource == "sub-id-123" {
+		if f.Severity == models.SeverityUncertain && f.Resource == "sub-id-123" {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("expected LOW finding for missing user.name; got %v", resourceSet(result.Findings))
+		t.Errorf("expected UNCERTAIN finding for missing user.name; got %v", resourceSet(result.Findings))
 	}
 }
 
@@ -186,21 +186,21 @@ func TestAzureScanner_FallbackFilterMatchingUser(t *testing.T) {
 	s.RunCommandFn = mockAzure(accountPayload, 0, "", 1, roles, 0)
 	result := s.Scan()
 
-	// Should contain the fallback uncertainty LOW finding + the Owner HIGH finding.
-	var foundOwner, foundLow bool
+	// Should contain the fallback uncertainty UNCERTAIN finding + the Owner HIGH finding.
+	var foundOwner, foundUncertain bool
 	for _, f := range result.Findings {
 		if f.Resource == "Owner" && f.Severity == models.SeverityHigh {
 			foundOwner = true
 		}
-		if f.Severity == models.SeverityLow {
-			foundLow = true
+		if f.Severity == models.SeverityUncertain {
+			foundUncertain = true
 		}
 	}
 	if !foundOwner {
 		t.Error("expected Owner HIGH finding in client-side fallback path")
 	}
-	if !foundLow {
-		t.Error("expected LOW uncertainty finding in fallback path")
+	if !foundUncertain {
+		t.Error("expected UNCERTAIN uncertainty finding in fallback path")
 	}
 }
 
@@ -225,7 +225,7 @@ func TestAzureScanner_FallbackFilterNonMatchingUser(t *testing.T) {
 // AzureScanner — role listing failure
 // ---------------------------------------------------------------------------
 
-func TestAzureScanner_RoleListingFailureProducesLowFinding(t *testing.T) {
+func TestAzureScanner_RoleListingFailureProducesUncertainFinding(t *testing.T) {
 	accountPayload := azureAccountJSON("sub-id-123", "my-sub", "alice@example.com")
 	s := scan.NewAzureScanner()
 	s.RunCommandFn = mockAzure(accountPayload, 0, "obj-abc\n", 0, "", 1) // roles call fails
@@ -236,12 +236,12 @@ func TestAzureScanner_RoleListingFailureProducesLowFinding(t *testing.T) {
 	}
 	found := false
 	for _, f := range result.Findings {
-		if f.Severity == models.SeverityLow {
+		if f.Severity == models.SeverityUncertain {
 			found = true
 		}
 	}
 	if !found {
-		t.Errorf("expected LOW finding when role listing fails; got %v", resourceSet(result.Findings))
+		t.Errorf("expected UNCERTAIN finding when role listing fails; got %v", resourceSet(result.Findings))
 	}
 }
 

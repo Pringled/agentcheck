@@ -53,16 +53,16 @@ func assertResource(t *testing.T, findings []models.Finding, resource string) {
 	t.Errorf("no finding with resource %q; got %v", resource, resourceSet(findings))
 }
 
-// assertTimeoutFinding verifies that findings contain exactly one LOW severity finding
+// assertTimeoutFinding verifies that findings contain exactly one UNCERTAIN severity finding
 // for the given resource (the canonical timeout/uncertainty finding).
 func assertTimeoutFinding(t *testing.T, findings []models.Finding, resource string) {
 	t.Helper()
 	for _, f := range findings {
-		if f.Resource == resource && f.Severity == models.SeverityLow {
+		if f.Resource == resource && f.Severity == models.SeverityUncertain {
 			return
 		}
 	}
-	t.Errorf("no LOW timeout finding for resource %q; got %v", resource, resourceSet(findings))
+	t.Errorf("no UNCERTAIN timeout finding for resource %q; got %v", resource, resourceSet(findings))
 }
 
 // resourceSet returns a sorted, deduplicated slice of resource names from findings.
