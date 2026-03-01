@@ -5,17 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/output"
 	"github.com/Pringled/agentscan/internal/scan"
-	"github.com/Pringled/agentscan/internal/scoring"
 )
 
-// ErrCIThresholdExceeded is returned by the root command when --ci is active and a risk
-// score meets or exceeds the --fail-on threshold. main.go maps this to os.Exit(1).
+// ErrCIThresholdExceeded is returned by the root command when --ci is active and any
+// finding meets or exceeds the --fail-on severity threshold. main.go maps this to os.Exit(1).
 var ErrCIThresholdExceeded = errors.New("CI threshold exceeded")
 
 // BuildInfo holds version metadata injected at build time via ldflags.
@@ -29,7 +29,15 @@ type scanFlags struct {
 	jsonOutput bool
 	markdown   bool
 	ci         bool
-	failOn     float64
+	failOn     string
+}
+
+// validSeverities is the ordered set of accepted --fail-on values, from least to most severe.
+var validSeverities = []models.Severity{
+	models.SeverityLow,
+	models.SeverityModerate,
+	models.SeverityHigh,
+	models.SeverityCritical,
 }
 
 // ScanRunner is the function signature for running a scan and producing a report.
@@ -45,7 +53,11 @@ func realScanRunner() models.RiskReport {
 		scan.NewGCPScanner(),
 		scan.NewLocalScanner(),
 	}
-	return scoring.Compute(scan.RunAll(allScanners))
+	results := scan.RunAll(allScanners)
+	return models.RiskReport{
+		ScanResults: results,
+		Summary:     scan.Summarise(results),
+	}
 }
 
 // NewRootCmd returns the root cobra command for agentscan.
@@ -75,8 +87,8 @@ Quick start: agentscan`,
 
 	root.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
 	root.Flags().BoolVar(&flags.markdown, "markdown", false, "Output results as Markdown")
-	root.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any risk score is at or above the fail-on threshold")
-	root.Flags().Float64Var(&flags.failOn, "fail-on", 3.0, "Minimum score (0–10) that triggers CI failure (used with --ci)")
+	root.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any finding meets or exceeds the --fail-on severity")
+	root.Flags().StringVar(&flags.failOn, "fail-on", "high", "Minimum severity that triggers CI failure (low|moderate|high|critical)")
 
 	root.AddCommand(newVersionCmd(info))
 	return root
@@ -92,13 +104,44 @@ func newVersionCmd(info BuildInfo) *cobra.Command {
 	}
 }
 
+// parseSeverity validates and returns the Severity for a --fail-on string value.
+// Input is case-insensitive: "high", "HIGH", and "High" are all accepted.
+func parseSeverity(s string) (models.Severity, error) {
+	upper := models.Severity(strings.ToUpper(s))
+	for _, sev := range validSeverities {
+		if upper == sev {
+			return sev, nil
+		}
+	}
+	return "", fmt.Errorf("--fail-on must be one of low|moderate|high|critical, got %q", s)
+}
+
+// severityRank returns the numeric rank of a severity (higher = more severe).
+// UNCERTAIN is not rankable for CI purposes and returns -1.
+func severityRank(s models.Severity) int {
+	switch s {
+	case models.SeverityLow:
+		return 1
+	case models.SeverityModerate:
+		return 2
+	case models.SeverityHigh:
+		return 3
+	case models.SeverityCritical:
+		return 4
+	default:
+		return -1 // UNCERTAIN: not ranked for CI
+	}
+}
+
 func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {
 	// Validate mutually exclusive flags.
 	if flags.jsonOutput && flags.markdown {
 		return fmt.Errorf("--json and --markdown are mutually exclusive")
 	}
-	if flags.failOn < 0 || flags.failOn > 10 {
-		return fmt.Errorf("--fail-on must be between 0 and 10, got %.1f", flags.failOn)
+
+	threshold, err := parseSeverity(flags.failOn)
+	if err != nil {
+		return err
 	}
 
 	// Run all scanners concurrently.
@@ -116,12 +159,15 @@ func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {
 		(output.TableFormatter{Out: out}).Render(report)
 	}
 
-	// CI exit code logic: return a sentinel error if any score >= fail-on threshold.
-	// main.go maps ErrCIThresholdExceeded to os.Exit(1), keeping this function testable.
+	// CI exit code logic: fail if any finding is at or above the threshold severity.
+	// UNCERTAIN findings never trigger CI failure regardless of --fail-on.
 	if flags.ci {
-		for _, s := range []*models.RiskScore{report.Financial, report.Mutation, report.SecretExposure} {
-			if s != nil && s.Score >= flags.failOn {
-				return ErrCIThresholdExceeded
+		thresholdRank := severityRank(threshold)
+		for _, result := range report.ScanResults {
+			for _, f := range result.Findings {
+				if rank := severityRank(f.Severity); rank >= thresholdRank {
+					return ErrCIThresholdExceeded
+				}
 			}
 		}
 	}

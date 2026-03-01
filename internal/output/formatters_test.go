@@ -8,9 +8,10 @@ import (
 
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/output"
-	"github.com/Pringled/agentscan/internal/scoring"
+	"github.com/Pringled/agentscan/internal/scan"
 )
 
+// makeReport builds a RiskReport from zero or more findings, computing the Summary.
 func makeReport(findings ...models.Finding) models.RiskReport {
 	var results []models.ScanResult
 	if len(findings) > 0 {
@@ -19,7 +20,10 @@ func makeReport(findings ...models.Finding) models.RiskReport {
 			Findings:    findings,
 		}}
 	}
-	return scoring.Compute(results)
+	return models.RiskReport{
+		ScanResults: results,
+		Summary:     scan.Summarise(results),
+	}
 }
 
 func finding(resource, scanner string, sev models.Severity) models.Finding {
@@ -47,28 +51,64 @@ func TestJSONFormatter_TopLevelKeys(t *testing.T) {
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("invalid JSON: %v\n%s", err, raw)
 	}
-	for _, key := range []string{"scores", "scan_results"} {
+	for _, key := range []string{"summary", "scan_results"} {
 		if _, ok := obj[key]; !ok {
 			t.Errorf("JSON missing top-level key %q", key)
 		}
 	}
 }
 
-func TestJSONFormatter_ScoresShape(t *testing.T) {
-	raw := renderJSON(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)))
+func TestJSONFormatter_SummaryShape(t *testing.T) {
+	raw := renderJSON(t, makeReport(
+		finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh),
+		finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityCritical),
+	))
 	var obj struct {
-		Scores map[string]struct {
-			Score float64 `json:"score"`
-			Label string  `json:"label"`
-		} `json:"scores"`
+		Summary struct {
+			Critical        int `json:"critical"`
+			High            int `json:"high"`
+			Moderate        int `json:"moderate"`
+			Low             int `json:"low"`
+			Uncertain       int `json:"uncertain"`
+			FindingsTotal   int `json:"findings_total"`
+			ScannersTotal   int `json:"scanners_total"`
+			ScannersSkipped int `json:"scanners_skipped"`
+		} `json:"summary"`
 	}
 	if err := json.Unmarshal(raw, &obj); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
-	for _, key := range []string{"financial", "mutation", "secret_exposure"} {
-		if _, ok := obj.Scores[key]; !ok {
-			t.Errorf("scores missing key %q", key)
-		}
+	s := obj.Summary
+	if s.Critical != 1 {
+		t.Errorf("summary.critical = %d; want 1", s.Critical)
+	}
+	if s.High != 1 {
+		t.Errorf("summary.high = %d; want 1", s.High)
+	}
+	if s.FindingsTotal != 2 {
+		t.Errorf("summary.findings_total = %d; want 2", s.FindingsTotal)
+	}
+	if s.ScannersTotal != 1 {
+		t.Errorf("summary.scanners_total = %d; want 1", s.ScannersTotal)
+	}
+}
+
+func TestJSONFormatter_SummaryUncertainNotInFindingsTotal(t *testing.T) {
+	raw := renderJSON(t, makeReport(finding("docker", "local", models.SeverityUncertain)))
+	var obj struct {
+		Summary struct {
+			Uncertain     int `json:"uncertain"`
+			FindingsTotal int `json:"findings_total"`
+		} `json:"summary"`
+	}
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		t.Fatalf("invalid JSON: %v", err)
+	}
+	if obj.Summary.Uncertain != 1 {
+		t.Errorf("summary.uncertain = %d; want 1", obj.Summary.Uncertain)
+	}
+	if obj.Summary.FindingsTotal != 0 {
+		t.Errorf("summary.findings_total = %d; want 0 (uncertain not counted)", obj.Summary.FindingsTotal)
 	}
 }
 
@@ -107,12 +147,13 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 			Skipped:     true,
 			SkipReason:  &reason,
 		}},
-		Financial:      &models.RiskScore{Score: 0, Label: models.SeverityLow},
-		Mutation:       &models.RiskScore{Score: 0, Label: models.SeverityLow},
-		SecretExposure: &models.RiskScore{Score: 0, Label: models.SeverityLow},
+		Summary: models.Summary{ScannersTotal: 1, ScannersSkipped: 1},
 	}
 	raw := renderJSON(t, report)
 	var obj struct {
+		Summary struct {
+			ScannersSkipped int `json:"scanners_skipped"`
+		} `json:"summary"`
 		ScanResults []struct {
 			Skipped    bool    `json:"skipped"`
 			SkipReason *string `json:"skip_reason"`
@@ -130,11 +171,13 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 	if obj.ScanResults[0].SkipReason == nil || *obj.ScanResults[0].SkipReason != reason {
 		t.Errorf("skip_reason = %v; want %q", obj.ScanResults[0].SkipReason, reason)
 	}
+	if obj.Summary.ScannersSkipped != 1 {
+		t.Errorf("summary.scanners_skipped = %d; want 1", obj.Summary.ScannersSkipped)
+	}
 }
 
 func TestJSONFormatter_NoANSICodes(t *testing.T) {
 	raw := renderJSON(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical)))
-	// ANSI escape sequences start with ESC (0x1b)
 	if strings.ContainsRune(string(raw), '\x1b') {
 		t.Error("JSON output must not contain ANSI escape codes")
 	}
@@ -151,21 +194,21 @@ func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
 
 func TestMarkdownFormatter_Structure(t *testing.T) {
 	var buf bytes.Buffer
-	report := makeReport()
+	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
 	out := buf.String()
 	if !strings.Contains(out, "# agentscan report") {
 		t.Error("Markdown output missing heading '# agentscan report'")
 	}
-	if !strings.Contains(out, "## Risk Scores") {
-		t.Error("Markdown missing '## Risk Scores' section")
+	if !strings.Contains(out, "## Summary") {
+		t.Error("Markdown missing '## Summary' section")
 	}
-	if !strings.Contains(out, "| Dimension | Score | Level |") {
-		t.Error("Markdown missing score table header")
+	if !strings.Contains(out, "## Findings") {
+		t.Error("Markdown missing '## Findings' section")
 	}
-	for _, dim := range []string{"Financial", "Mutation", "Secret Exposure"} {
+	for _, dim := range []string{"Critical", "High", "Moderate", "Low"} {
 		if !strings.Contains(out, dim) {
-			t.Errorf("Markdown missing score dimension %q", dim)
+			t.Errorf("Markdown missing severity row %q", dim)
 		}
 	}
 }
@@ -175,14 +218,30 @@ func TestMarkdownFormatter_FindingsSection(t *testing.T) {
 	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
 	out := buf.String()
-	if !strings.Contains(out, "## Findings") {
-		t.Error("Markdown missing '## Findings' section")
-	}
 	if !strings.Contains(out, "| Scanner | Resource | Severity | Description |") {
 		t.Error("Markdown missing findings table header")
 	}
 	if !strings.Contains(out, "OPENAI_API_KEY") {
 		t.Error("Markdown missing finding resource")
+	}
+}
+
+func TestMarkdownFormatter_SummaryCountsCorrect(t *testing.T) {
+	var buf bytes.Buffer
+	report := makeReport(
+		finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh),
+		finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityCritical),
+	)
+	(output.MarkdownFormatter{Out: &buf}).Render(report)
+	out := buf.String()
+	if !strings.Contains(out, "| Critical | 1 |") {
+		t.Error("Markdown summary must show '| Critical | 1 |'")
+	}
+	if !strings.Contains(out, "| High | 1 |") {
+		t.Error("Markdown summary must show '| High | 1 |'")
+	}
+	if !strings.Contains(out, "**2 findings**") {
+		t.Error("Markdown summary must show '**2 findings**'")
 	}
 }
 
@@ -203,9 +262,7 @@ func TestMarkdownFormatter_SkippedScannersSection(t *testing.T) {
 			Skipped:     true,
 			SkipReason:  &reason,
 		}},
-		Financial:      &models.RiskScore{Score: 0, Label: models.SeverityLow},
-		Mutation:       &models.RiskScore{Score: 0, Label: models.SeverityLow},
-		SecretExposure: &models.RiskScore{Score: 0, Label: models.SeverityLow},
+		Summary: models.Summary{ScannersTotal: 1, ScannersSkipped: 1},
 	}
 	var buf bytes.Buffer
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
@@ -257,32 +314,26 @@ func TestTableFormatter_WithFindings_ContainsSummary(t *testing.T) {
 	report := makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh))
 	(output.TableFormatter{Out: &buf}).Render(report)
 	out := buf.String()
-	if !strings.Contains(out, "Risk Summary") {
-		t.Error("table output must contain 'Risk Summary'")
+	if !strings.Contains(out, "Summary") {
+		t.Error("table output must contain 'Summary'")
 	}
-	if !strings.Contains(out, "Financial") {
-		t.Error("table output must contain 'Financial' score line")
+	if !strings.Contains(out, "scanners run") {
+		t.Error("table output must contain 'scanners run'")
 	}
 }
 
-func TestTableFormatter_RecommendationCritical(t *testing.T) {
-	// roles/owner + AdministratorAccess → mutation score >= 8 → HIGH recommendation
+func TestTableFormatter_SummaryShowsSeverityCounts(t *testing.T) {
 	var buf bytes.Buffer
 	report := makeReport(
-		finding("roles/owner", "gcp", models.SeverityHigh),
-		finding("AdministratorAccess", "aws", models.SeverityHigh),
+		finding("OPENAI_API_KEY", "api_keys", models.SeverityCritical),
+		finding("STRIPE_SECRET_KEY", "api_keys", models.SeverityHigh),
 	)
 	(output.TableFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "Action required") {
-		t.Error("expected 'Action required' recommendation for HIGH/CRITICAL score")
+	out := buf.String()
+	if !strings.Contains(out, "critical") {
+		t.Error("table summary must show 'critical' count")
 	}
-}
-
-func TestTableFormatter_RecommendationLow(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport()
-	(output.TableFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "safe") {
-		t.Error("expected safe recommendation for zero scores")
+	if !strings.Contains(out, "high") {
+		t.Error("table summary must show 'high' count")
 	}
 }

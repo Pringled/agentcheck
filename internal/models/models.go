@@ -1,4 +1,4 @@
-// Package models defines the core data structures for agentscan results and risk scoring.
+// Package models defines the core data structures for agentscan results.
 package models
 
 // Severity represents the risk level of a finding.
@@ -31,16 +31,21 @@ type ScanResult struct {
 	SkipReason  *string   `json:"skip_reason"`
 }
 
-// RiskScore holds a computed risk score and its human-readable label.
-type RiskScore struct {
-	Score float64  `json:"score"`
-	Label Severity `json:"label"`
+// Summary holds objective counts derived from all scan results.
+// These are counts of actual findings, not computed scores.
+type Summary struct {
+	Critical        int `json:"critical"`
+	High            int `json:"high"`
+	Moderate        int `json:"moderate"`
+	Low             int `json:"low"`
+	Uncertain       int `json:"uncertain"`
+	FindingsTotal   int `json:"findings_total"`
+	ScannersTotal   int `json:"scanners_total"`
+	ScannersSkipped int `json:"scanners_skipped"`
 }
 
 // RiskReport is the top-level result of a full agentscan scan.
 type RiskReport struct {
-	ScanResults    []ScanResult `json:"scan_results"`
-	Financial      *RiskScore   `json:"financial"`
-	Mutation       *RiskScore   `json:"mutation"`
-	SecretExposure *RiskScore   `json:"secret_exposure"`
+	ScanResults []ScanResult `json:"scan_results"`
+	Summary     Summary      `json:"summary"`
 }

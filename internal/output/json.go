@@ -8,9 +8,15 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-type jsonScore struct {
-	Score float64 `json:"score"`
-	Label string  `json:"label"`
+type jsonSummary struct {
+	Critical        int `json:"critical"`
+	High            int `json:"high"`
+	Moderate        int `json:"moderate"`
+	Low             int `json:"low"`
+	Uncertain       int `json:"uncertain"`
+	FindingsTotal   int `json:"findings_total"`
+	ScannersTotal   int `json:"scanners_total"`
+	ScannersSkipped int `json:"scanners_skipped"`
 }
 
 type jsonFinding struct {
@@ -28,8 +34,8 @@ type jsonScanResult struct {
 }
 
 type jsonReport struct {
-	Scores      map[string]*jsonScore `json:"scores"`
-	ScanResults []jsonScanResult      `json:"scan_results"`
+	Summary     jsonSummary      `json:"summary"`
+	ScanResults []jsonScanResult `json:"scan_results"`
 }
 
 // JSONFormatter renders scan results as JSON.
@@ -45,11 +51,17 @@ func (f JSONFormatter) Render(report models.RiskReport) error {
 		w = os.Stdout
 	}
 
+	s := report.Summary
 	data := jsonReport{
-		Scores: map[string]*jsonScore{
-			"financial":       toJSONScore(report.Financial),
-			"mutation":        toJSONScore(report.Mutation),
-			"secret_exposure": toJSONScore(report.SecretExposure),
+		Summary: jsonSummary{
+			Critical:        s.Critical,
+			High:            s.High,
+			Moderate:        s.Moderate,
+			Low:             s.Low,
+			Uncertain:       s.Uncertain,
+			FindingsTotal:   s.FindingsTotal,
+			ScannersTotal:   s.ScannersTotal,
+			ScannersSkipped: s.ScannersSkipped,
 		},
 		ScanResults: make([]jsonScanResult, 0, len(report.ScanResults)),
 	}
@@ -76,11 +88,4 @@ func (f JSONFormatter) Render(report models.RiskReport) error {
 	enc.SetIndent("", "  ")
 	enc.SetEscapeHTML(false)
 	return enc.Encode(data)
-}
-
-func toJSONScore(s *models.RiskScore) *jsonScore {
-	if s == nil {
-		return nil
-	}
-	return &jsonScore{Score: s.Score, Label: string(s.Label)}
 }
