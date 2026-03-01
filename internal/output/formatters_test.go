@@ -164,20 +164,14 @@ func TestJSONFormatter_SkippedScanner(t *testing.T) {
 // Markdown formatter
 // ---------------------------------------------------------------------------
 
-func TestMarkdownFormatter_Heading(t *testing.T) {
-	var buf bytes.Buffer
-	report := makeReport()
-	(output.MarkdownFormatter{Out: &buf}).Render(report)
-	if !strings.Contains(buf.String(), "# agentscan report") {
-		t.Error("Markdown output missing heading '# agentscan report'")
-	}
-}
-
-func TestMarkdownFormatter_RiskScoresSection(t *testing.T) {
+func TestMarkdownFormatter_Structure(t *testing.T) {
 	var buf bytes.Buffer
 	report := makeReport()
 	(output.MarkdownFormatter{Out: &buf}).Render(report)
 	out := buf.String()
+	if !strings.Contains(out, "# agentscan report") {
+		t.Error("Markdown output missing heading '# agentscan report'")
+	}
 	if !strings.Contains(out, "## Risk Scores") {
 		t.Error("Markdown missing '## Risk Scores' section")
 	}

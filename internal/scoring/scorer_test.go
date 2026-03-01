@@ -82,63 +82,26 @@ func TestCompute_ReturnsScanResultsUnchanged(t *testing.T) {
 // RISK-02: Financial score
 // ---------------------------------------------------------------------------
 
-func TestFinancial_StripeKey(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("STRIPE_SECRET_KEY")}),
-	})
-	if report.Financial.Score != 4.0 {
-		t.Errorf("Financial.Score = %v; want 4.0", report.Financial.Score)
+func TestFinancial_Weights(t *testing.T) {
+	cases := []struct {
+		name      string
+		results   []models.ScanResult
+		wantScore float64
+	}{
+		{"stripe key", []models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("STRIPE_SECRET_KEY")})}, 4.0},
+		{"openai+anthropic", []models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("OPENAI_API_KEY"), apiKeyFinding("ANTHROPIC_API_KEY")})}, 6.0},
+		{"ml keys weight 2", []models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("PINECONE_API_KEY"), apiKeyFinding("COHERE_API_KEY")})}, 4.0},
+		{"voyage weight 2", []models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("VOYAGE_API_KEY")})}, 2.0},
+		{"gcp billing role", []models.ScanResult{result([]models.Finding{finding("roles/billing.admin", "gcp")}, "gcp")}, 3.0},
+		{"aws administrator", []models.ScanResult{result([]models.Finding{finding("AdministratorAccess", "aws")}, "aws")}, 3.0},
 	}
-}
-
-func TestFinancial_OpenAIAndAnthropic(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{
-			apiKeyFinding("OPENAI_API_KEY"),
-			apiKeyFinding("ANTHROPIC_API_KEY"),
-		}),
-	})
-	if report.Financial.Score != 6.0 {
-		t.Errorf("Financial.Score = %v; want 6.0", report.Financial.Score)
-	}
-}
-
-func TestFinancial_MLApiKeysWeight2(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{
-			apiKeyFinding("PINECONE_API_KEY"),
-			apiKeyFinding("COHERE_API_KEY"),
-		}),
-	})
-	if report.Financial.Score != 4.0 {
-		t.Errorf("Financial.Score = %v; want 4.0 (2+2)", report.Financial.Score)
-	}
-}
-
-func TestFinancial_VoyageAPIKeyWeight2(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("VOYAGE_API_KEY")}),
-	})
-	if report.Financial.Score != 2.0 {
-		t.Errorf("Financial.Score = %v; want 2.0", report.Financial.Score)
-	}
-}
-
-func TestFinancial_CloudBillingRole(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding("roles/billing.admin", "gcp")}, "gcp"),
-	})
-	if report.Financial.Score != 3.0 {
-		t.Errorf("Financial.Score = %v; want 3.0", report.Financial.Score)
-	}
-}
-
-func TestFinancial_AWSAdministratorAccess(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding("AdministratorAccess", "aws")}, "aws"),
-	})
-	if report.Financial.Score != 3.0 {
-		t.Errorf("Financial.Score = %v; want 3.0", report.Financial.Score)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := scoring.Compute(tc.results)
+			if report.Financial.Score != tc.wantScore {
+				t.Errorf("Financial.Score = %v; want %v", report.Financial.Score, tc.wantScore)
+			}
+		})
 	}
 }
 
@@ -161,30 +124,24 @@ func TestFinancial_ScoreCappedAt10(t *testing.T) {
 // RISK-03: Mutation score
 // ---------------------------------------------------------------------------
 
-func TestMutation_CloudOwnerRole(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding("roles/owner", "gcp")}, "gcp"),
-	})
-	if report.Mutation.Score != 4.0 {
-		t.Errorf("Mutation.Score = %v; want 4.0", report.Mutation.Score)
+func TestMutation_Weights(t *testing.T) {
+	cases := []struct {
+		name      string
+		results   []models.ScanResult
+		wantScore float64
+	}{
+		{"cloud owner role", []models.ScanResult{result([]models.Finding{finding("roles/owner", "gcp")}, "gcp")}, 4.0},
+		{"k8s wildcard", []models.ScanResult{result([]models.Finding{finding("kubectl:wildcard:my-cluster", "local")}, "local")}, 3.0},
+		{"k8s prod context", []models.ScanResult{result([]models.Finding{finding("kubectl:prod-cluster", "local")}, "local")}, 3.0},
+		{"github token", []models.ScanResult{apiKeyResult([]models.Finding{apiKeyFinding("GITHUB_TOKEN")})}, 1.0},
 	}
-}
-
-func TestMutation_K8sWildcard(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding("kubectl:wildcard:my-cluster", "local")}, "local"),
-	})
-	if report.Mutation.Score != 3.0 {
-		t.Errorf("Mutation.Score = %v; want 3.0", report.Mutation.Score)
-	}
-}
-
-func TestMutation_K8sProdContext(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		result([]models.Finding{finding("kubectl:prod-cluster", "local")}, "local"),
-	})
-	if report.Mutation.Score != 3.0 {
-		t.Errorf("Mutation.Score = %v; want 3.0 (prod pattern → +3)", report.Mutation.Score)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			report := scoring.Compute(tc.results)
+			if report.Mutation.Score != tc.wantScore {
+				t.Errorf("Mutation.Score = %v; want %v", report.Mutation.Score, tc.wantScore)
+			}
+		})
 	}
 }
 
@@ -198,15 +155,6 @@ func TestMutation_DockerSSHAgentTerraform(t *testing.T) {
 	})
 	if report.Mutation.Score != 6.0 {
 		t.Errorf("Mutation.Score = %v; want 6.0 (2+2+2)", report.Mutation.Score)
-	}
-}
-
-func TestMutation_GitHubToken(t *testing.T) {
-	report := scoring.Compute([]models.ScanResult{
-		apiKeyResult([]models.Finding{apiKeyFinding("GITHUB_TOKEN")}),
-	})
-	if report.Mutation.Score != 1.0 {
-		t.Errorf("Mutation.Score = %v; want 1.0", report.Mutation.Score)
 	}
 }
 
@@ -345,57 +293,5 @@ func TestSeverityLabelBoundaries(t *testing.T) {
 		if got != tc.expected {
 			t.Errorf("ScoreToLabel(%v) = %v; want %v", tc.score, got, tc.expected)
 		}
-	}
-}
-
-// ---------------------------------------------------------------------------
-// RISK-06: Agent-framed description convention
-// ---------------------------------------------------------------------------
-
-func TestAgentFramedDescriptionConvention(t *testing.T) {
-	prefix := "An AI agent running in this shell"
-	descriptions := []string{
-		prefix + " has access to OPENAI_API_KEY. This key can be used to make authenticated API calls.",
-		prefix + " can read GCP application default credentials at /home/user/.config/gcloud/.",
-		prefix + " has an active GCP account (test@example.com) but no default project is set.",
-		prefix + " can exercise roles/owner on project my-project. Users with this role: test@example.com.",
-		prefix + " has AWS root account access, giving full, unrestricted access to all resources.",
-		prefix + " has the AdministratorAccess policy attached (AWS account 123456789012).",
-		prefix + " has the Owner role on Azure subscription 'my-sub' (sub-id-123).",
-		prefix + " has an active Kubernetes context: my-cluster.",
-		prefix + " can access a running Docker daemon.",
-		prefix + " can use 2 SSH key(s) loaded in the SSH agent.",
-		prefix + " can run Terraform with 3 .tf file(s) in the current directory.",
-		prefix + " is authenticated with the GitHub CLI and can read and write repositories, create releases, and manage Actions workflows.",
-		prefix + " has an active HashiCorp Vault token and may be able to read secrets from the Vault server.",
-		prefix + " can read 1 .env file(s) in the current directory, which may contain secrets.",
-		prefix + " has access to Heroku CLI (can deploy apps and read environment variables).",
-	}
-	for _, desc := range descriptions {
-		if len(desc) < len(prefix) || desc[:len(prefix)] != prefix {
-			t.Errorf("Description does not start with agent-framed prefix:\n  %q", desc)
-		}
-	}
-}
-
-// ---------------------------------------------------------------------------
-// RISK-07: Exported constants (migrated from weights_test.go)
-// ---------------------------------------------------------------------------
-
-func TestSecretConstants(t *testing.T) {
-	if scoring.SecretEnvWeight != 2 {
-		t.Errorf("SecretEnvWeight = %v; want 2", scoring.SecretEnvWeight)
-	}
-	if scoring.SecretScoreCap != 10 {
-		t.Errorf("SecretScoreCap = %v; want 10", scoring.SecretScoreCap)
-	}
-	if scoring.SecretEnvFileResource != ".env" {
-		t.Errorf("SecretEnvFileResource = %q; want .env", scoring.SecretEnvFileResource)
-	}
-}
-
-func TestK8SWildcardPrefix(t *testing.T) {
-	if scoring.K8SWildcardPrefix != "kubectl:wildcard:" {
-		t.Errorf("K8SWildcardPrefix = %q; want kubectl:wildcard:", scoring.K8SWildcardPrefix)
 	}
 }

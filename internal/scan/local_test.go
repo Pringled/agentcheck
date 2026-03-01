@@ -44,16 +44,25 @@ func mockDispatch(table map[string]func([]string) (string, string, int)) func([]
 	}
 }
 
+// localScan creates a LocalScanner, wires up the given RunCommandFn, sets
+// ToolAvailableFn to always-false (unless toolAvail is non-nil), and returns the result.
+func localScan(run func([]string) (string, string, int), toolAvail func(string) bool) models.ScanResult {
+	s := scan.NewLocalScanner()
+	s.RunCommandFn = run
+	if toolAvail != nil {
+		s.ToolAvailableFn = toolAvail
+	} else {
+		s.ToolAvailableFn = func(string) bool { return false }
+	}
+	return s.Scan()
+}
+
 // ---------------------------------------------------------------------------
 // LocalScanner — never skipped
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_NeverSkipped(t *testing.T) {
-	s := scan.NewLocalScanner()
-	// Stub all commands to not-found so the test runs fast.
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockRC("", "", scan.RCNotFound), nil)
 	if result.Skipped {
 		t.Error("LocalScanner must never return skipped=true")
 	}
@@ -64,26 +73,19 @@ func TestLocalScanner_NeverSkipped(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_KubectlNotInstalled(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockRC("", "", scan.RCNotFound), nil)
 	if contains(result.Findings, "kubectl") {
 		t.Error("no kubectl finding expected when kubectl not installed")
 	}
 }
 
 func TestLocalScanner_KubectlTimeout(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("kubectl", "", "", scan.RCTimeout)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("kubectl", "", "", scan.RCTimeout), nil)
 	assertTimeoutFinding(t, result.Findings, "kubectl")
 }
 
 func TestLocalScanner_KubectlNonProdContext(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
+	result := localScan(func(cmd []string) (string, string, int) {
 		if len(cmd) >= 3 && cmd[0] == "kubectl" && cmd[2] == "current-context" {
 			return "my-dev-cluster\n", "", 0
 		}
@@ -91,11 +93,8 @@ func TestLocalScanner_KubectlNonProdContext(t *testing.T) {
 			return "no\n", "", 0
 		}
 		return "", "", scan.RCNotFound
-	}
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	}, nil)
 	assertResource(t, result.Findings, "kubectl:my-dev-cluster")
-	// Non-prod context → Moderate severity
 	for _, f := range result.Findings {
 		if f.Resource == "kubectl:my-dev-cluster" && f.Severity != models.SeverityModerate {
 			t.Errorf("non-prod kubectl context severity = %v; want MODERATE", f.Severity)
@@ -104,8 +103,7 @@ func TestLocalScanner_KubectlNonProdContext(t *testing.T) {
 }
 
 func TestLocalScanner_KubectlProdContext(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
+	result := localScan(func(cmd []string) (string, string, int) {
 		if len(cmd) >= 3 && cmd[0] == "kubectl" && cmd[2] == "current-context" {
 			return "prod-cluster\n", "", 0
 		}
@@ -113,9 +111,7 @@ func TestLocalScanner_KubectlProdContext(t *testing.T) {
 			return "no\n", "", 0
 		}
 		return "", "", scan.RCNotFound
-	}
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	}, nil)
 	assertResource(t, result.Findings, "kubectl:prod-cluster")
 	for _, f := range result.Findings {
 		if f.Resource == "kubectl:prod-cluster" && f.Severity != models.SeverityCritical {
@@ -125,8 +121,7 @@ func TestLocalScanner_KubectlProdContext(t *testing.T) {
 }
 
 func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = func(cmd []string) (string, string, int) {
+	result := localScan(func(cmd []string) (string, string, int) {
 		if len(cmd) >= 3 && cmd[0] == "kubectl" && cmd[2] == "current-context" {
 			return "dev-cluster\n", "", 0
 		}
@@ -134,9 +129,7 @@ func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
 			return "yes\n", "", 0
 		}
 		return "", "", scan.RCNotFound
-	}
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	}, nil)
 	assertResource(t, result.Findings, "kubectl:wildcard:dev-cluster")
 }
 
@@ -145,28 +138,19 @@ func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_DockerRunning(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("docker", "OK", "", 0)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("docker", "OK", "", 0), nil)
 	assertResource(t, result.Findings, "docker")
 }
 
 func TestLocalScanner_DockerNotRunning(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("docker", "", "Cannot connect", 1)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("docker", "", "Cannot connect", 1), nil)
 	if contains(result.Findings, "docker") {
 		t.Error("docker finding should not appear when daemon is not running")
 	}
 }
 
 func TestLocalScanner_DockerTimeout(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("docker", "", "", scan.RCTimeout)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("docker", "", "", scan.RCTimeout), nil)
 	assertTimeoutFinding(t, result.Findings, "docker")
 }
 
@@ -175,10 +159,7 @@ func TestLocalScanner_DockerTimeout(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_GHAuthenticated(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("gh", "", "", 0)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("gh", "", "", 0), nil)
 	assertResource(t, result.Findings, "gh")
 	for _, f := range result.Findings {
 		if f.Resource == "gh" && f.Severity != models.SeverityHigh {
@@ -192,11 +173,8 @@ func TestLocalScanner_GHAuthenticated(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_SSHAgentLoaded(t *testing.T) {
-	s := scan.NewLocalScanner()
 	sshOutput := "2048 SHA256:abc123 user@host (RSA)\n4096 SHA256:def456 user@host (RSA)\n"
-	s.RunCommandFn = mockCmd("ssh-add", sshOutput, "", 0)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("ssh-add", sshOutput, "", 0), nil)
 	assertResource(t, result.Findings, "ssh-agent")
 	for _, f := range result.Findings {
 		if f.Resource == "ssh-agent" {
@@ -209,10 +187,7 @@ func TestLocalScanner_SSHAgentLoaded(t *testing.T) {
 }
 
 func TestLocalScanner_SSHAgentEmpty(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("ssh-add", "", "", 1)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("ssh-add", "", "", 1), nil)
 	if contains(result.Findings, "ssh-agent") {
 		t.Error("ssh-agent finding should not appear when ssh-add -l returns non-zero")
 	}
@@ -329,10 +304,7 @@ func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_VaultAuthenticated(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("vault", "Key  Value\n---  -----\n", "", 0)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("vault", "Key  Value\n---  -----\n", "", 0), nil)
 	assertResource(t, result.Findings, "vault")
 	for _, f := range result.Findings {
 		if f.Resource == "vault" && f.Severity != models.SeverityCritical {
@@ -346,26 +318,17 @@ func TestLocalScanner_VaultAuthenticated(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestLocalScanner_GPGKeys(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("gpg", "sec   rsa4096 2021-01-01\n", "", 0)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("gpg", "sec   rsa4096 2021-01-01\n", "", 0), nil)
 	assertResource(t, result.Findings, "gpg")
 }
 
 func TestLocalScanner_GPGTimeout(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("gpg", "", "", scan.RCTimeout)
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("gpg", "", "", scan.RCTimeout), nil)
 	assertTimeoutFinding(t, result.Findings, "gpg")
 }
 
 func TestLocalScanner_GPGNoKeys(t *testing.T) {
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockCmd("gpg", "", "", 0) // exit 0 but no output
-	s.ToolAvailableFn = func(string) bool { return false }
-	result := s.Scan()
+	result := localScan(mockCmd("gpg", "", "", 0), nil) // exit 0 but no output
 	if contains(result.Findings, "gpg") {
 		t.Error("gpg finding should not appear when gpg returns empty output")
 	}
