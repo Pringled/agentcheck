@@ -108,68 +108,47 @@ func TestRootCmd_FailOnValidValues(t *testing.T) {
 	}
 }
 
-func TestRootCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
+func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
+	cases := []struct {
+		name       string
+		severity   models.Severity
+		failOn     string
+		wantExceed bool
+	}{
+		{"critical exceeds high", models.SeverityCritical, "high", true},
+		{"high exact match", models.SeverityHigh, "high", true},
+		{"low does not exceed high", models.SeverityLow, "high", false},
+		{"uncertain never fails", models.SeverityUncertain, "low", false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := cli.NewRootCmdWithRunner(
+				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+				func() models.RiskReport { return reportWithSeverity(tc.severity) },
+			)
+			var buf bytes.Buffer
+			cmd.SetOut(&buf)
+			cmd.SetArgs([]string{"--ci", "--fail-on", tc.failOn})
+			err := cmd.Execute()
+			exceeded := errors.Is(err, cli.ErrCIThresholdExceeded)
+			if exceeded != tc.wantExceed {
+				t.Errorf("CI exceeded = %v; want %v (err: %v)", exceeded, tc.wantExceed, err)
+			}
+		})
+	}
+}
+
+func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
 		func() models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
 	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "high"})
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
 	cmd.SetErr(&errBuf)
-	err := cmd.Execute()
-	if err == nil {
-		t.Fatal("expected ErrCIThresholdExceeded, got nil")
-	}
-	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Errorf("expected ErrCIThresholdExceeded, got: %v", err)
-	}
-	// SilenceErrors on root cmd must suppress cobra printing the sentinel to stderr.
+	cmd.SetArgs([]string{"--ci", "--fail-on", "high"})
+	cmd.Execute() //nolint:errcheck // we only care about stderr content here
 	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
-		t.Errorf("cobra should not print sentinel error to stderr, but got: %q", errBuf.String())
-	}
-}
-
-func TestRootCmd_CIThresholdNotExceeded_ReturnsNil(t *testing.T) {
-	// A LOW finding does not trigger --fail-on high.
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityLow) },
-	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "high"})
-	var outBuf, errBuf bytes.Buffer
-	cmd.SetOut(&outBuf)
-	cmd.SetErr(&errBuf)
-	if err := cmd.Execute(); err != nil {
-		t.Errorf("expected no error for LOW finding with --fail-on high, got: %v", err)
-	}
-}
-
-func TestRootCmd_CIUncertainNeverFails(t *testing.T) {
-	// UNCERTAIN findings must never trigger CI failure regardless of --fail-on.
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityUncertain) },
-	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "low"})
-	var outBuf bytes.Buffer
-	cmd.SetOut(&outBuf)
-	if err := cmd.Execute(); err != nil {
-		t.Errorf("UNCERTAIN finding should never trigger CI failure, got: %v", err)
-	}
-}
-
-func TestRootCmd_CIThreshold_ExactMatch(t *testing.T) {
-	// A HIGH finding with --fail-on high must trigger (>= not just >).
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityHigh) },
-	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "high"})
-	var outBuf bytes.Buffer
-	cmd.SetOut(&outBuf)
-	err := cmd.Execute()
-	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Errorf("HIGH finding with --fail-on high must trigger CI; got: %v", err)
+		t.Errorf("cobra must not print sentinel to stderr; got: %q", errBuf.String())
 	}
 }
