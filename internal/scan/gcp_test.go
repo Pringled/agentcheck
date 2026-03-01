@@ -64,33 +64,29 @@ func mockGCP(
 // GCPScanner — skip conditions
 // ---------------------------------------------------------------------------
 
-func TestGCPScanner_SkippedWhenNotInstalled(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when gcloud not installed")
+func TestGCPScanner_SkipConditions(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		stderr string
+		rc     int
+	}{
+		{"not installed", "", "", scan.RCNotFound},
+		{"timeout", "", "", scan.RCTimeout},
+		{"auth fails", "", "error", 1},
 	}
-	if result.SkipReason == nil || *result.SkipReason == "" {
-		t.Error("SkipReason must be set when gcloud not installed")
-	}
-}
-
-func TestGCPScanner_SkippedOnTimeout(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCTimeout)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true on timeout")
-	}
-}
-
-func TestGCPScanner_SkippedWhenAuthFails(t *testing.T) {
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockRC("", "error", 1)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when gcloud auth list fails")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewGCPScanner()
+			s.RunCommandFn = mockRC(tc.stdout, tc.stderr, tc.rc)
+			result := s.Scan()
+			if !result.Skipped {
+				t.Errorf("expected skipped=true for %q", tc.name)
+			}
+			if result.SkipReason == nil || *result.SkipReason == "" {
+				t.Error("SkipReason must be non-empty when skipped")
+			}
+		})
 	}
 }
 

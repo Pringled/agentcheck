@@ -53,33 +53,22 @@ func mockAWS(identityJSON string, identityRC int, policyJSON string, policyRC in
 // ParseARN unit tests
 // ---------------------------------------------------------------------------
 
-func TestParseARN_Root(t *testing.T) {
-	idType, name := scan.ParseARN("arn:aws:iam::123456789012:root")
-	if idType != "root" || name != "root" {
-		t.Errorf("ParseARN(root) = (%q, %q); want (root, root)", idType, name)
+func TestParseARN(t *testing.T) {
+	cases := []struct {
+		arn      string
+		wantType string
+		wantName string
+	}{
+		{"arn:aws:iam::123456789012:root", "root", "root"},
+		{"arn:aws:iam::123456789012:user/alice", "user", "alice"},
+		{"arn:aws:sts::123456789012:assumed-role/MyRole/session", "role", "MyRole"},
+		{"arn:aws:ec2::123456789012:instance/i-123", "unknown", "arn:aws:ec2::123456789012:instance/i-123"},
 	}
-}
-
-func TestParseARN_User(t *testing.T) {
-	idType, name := scan.ParseARN("arn:aws:iam::123456789012:user/alice")
-	if idType != "user" || name != "alice" {
-		t.Errorf("ParseARN(user) = (%q, %q); want (user, alice)", idType, name)
-	}
-}
-
-func TestParseARN_AssumedRole(t *testing.T) {
-	arn := "arn:aws:sts::123456789012:assumed-role/MyRole/session"
-	idType, name := scan.ParseARN(arn)
-	if idType != "role" || name != "MyRole" {
-		t.Errorf("ParseARN(assumed-role) = (%q, %q); want (role, MyRole)", idType, name)
-	}
-}
-
-func TestParseARN_Unknown(t *testing.T) {
-	arn := "arn:aws:ec2::123456789012:instance/i-123"
-	idType, name := scan.ParseARN(arn)
-	if idType != "unknown" || name != arn {
-		t.Errorf("ParseARN(unknown) = (%q, %q); want (unknown, %q)", idType, name, arn)
+	for _, tc := range cases {
+		idType, name := scan.ParseARN(tc.arn)
+		if idType != tc.wantType || name != tc.wantName {
+			t.Errorf("ParseARN(%q) = (%q, %q); want (%q, %q)", tc.arn, idType, name, tc.wantType, tc.wantName)
+		}
 	}
 }
 
@@ -87,33 +76,29 @@ func TestParseARN_Unknown(t *testing.T) {
 // AWSScanner — skip conditions
 // ---------------------------------------------------------------------------
 
-func TestAWSScanner_SkippedWhenNotInstalled(t *testing.T) {
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when aws CLI not installed")
+func TestAWSScanner_SkipConditions(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		stderr string
+		rc     int
+	}{
+		{"not installed", "", "", scan.RCNotFound},
+		{"timeout", "", "", scan.RCTimeout},
+		{"not configured", "", "Unable to locate credentials", 1},
 	}
-	if result.SkipReason == nil || *result.SkipReason == "" {
-		t.Error("SkipReason must be set when aws CLI not installed")
-	}
-}
-
-func TestAWSScanner_SkippedOnTimeout(t *testing.T) {
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCTimeout)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true on timeout")
-	}
-}
-
-func TestAWSScanner_SkippedWhenNotConfigured(t *testing.T) {
-	s := scan.NewAWSScanner()
-	s.RunCommandFn = mockRC("", "Unable to locate credentials", 1)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when credentials not configured")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewAWSScanner()
+			s.RunCommandFn = mockRC(tc.stdout, tc.stderr, tc.rc)
+			result := s.Scan()
+			if !result.Skipped {
+				t.Errorf("expected skipped=true for %q", tc.name)
+			}
+			if result.SkipReason == nil || *result.SkipReason == "" {
+				t.Error("SkipReason must be non-empty when skipped")
+			}
+		})
 	}
 }
 

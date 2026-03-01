@@ -2,7 +2,6 @@ package scan_test
 
 import (
 	"encoding/json"
-	"fmt"
 	"strings"
 	"testing"
 
@@ -66,33 +65,29 @@ func mockAzure(
 // AzureScanner — skip conditions
 // ---------------------------------------------------------------------------
 
-func TestAzureScanner_SkippedWhenNotInstalled(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when az CLI not installed")
+func TestAzureScanner_SkipConditions(t *testing.T) {
+	cases := []struct {
+		name   string
+		stdout string
+		stderr string
+		rc     int
+	}{
+		{"not installed", "", "", scan.RCNotFound},
+		{"timeout", "", "", scan.RCTimeout},
+		{"not logged in", "", "Please run az login", 1},
 	}
-	if result.SkipReason == nil || *result.SkipReason == "" {
-		t.Error("SkipReason must be set when az CLI not installed")
-	}
-}
-
-func TestAzureScanner_SkippedOnTimeout(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCTimeout)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true on timeout")
-	}
-}
-
-func TestAzureScanner_SkippedWhenNotLoggedIn(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "Please run az login", 1)
-	result := s.Scan()
-	if !result.Skipped {
-		t.Error("expected skipped=true when not logged in")
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := scan.NewAzureScanner()
+			s.RunCommandFn = mockRC(tc.stdout, tc.stderr, tc.rc)
+			result := s.Scan()
+			if !result.Skipped {
+				t.Errorf("expected skipped=true for %q", tc.name)
+			}
+			if result.SkipReason == nil || *result.SkipReason == "" {
+				t.Error("SkipReason must be non-empty when skipped")
+			}
+		})
 	}
 }
 
@@ -271,21 +266,4 @@ func TestAzureScanner_DetailContainsPrincipalAndScope(t *testing.T) {
 		}
 	}
 	t.Error("no Owner finding")
-}
-
-// ---------------------------------------------------------------------------
-// AzureScanner — SkipReason is *string (not plain string)
-// ---------------------------------------------------------------------------
-
-func TestAzureScanner_SkipReasonDereferenced(t *testing.T) {
-	s := scan.NewAzureScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	result := s.Scan()
-	if result.SkipReason == nil {
-		t.Fatal("SkipReason must not be nil when skipped")
-	}
-	if *result.SkipReason == "" {
-		t.Error("*SkipReason must not be empty")
-	}
-	_ = fmt.Sprintf("skip reason: %s", *result.SkipReason) // dereference compiles OK
 }

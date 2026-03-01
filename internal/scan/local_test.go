@@ -34,12 +34,21 @@ func mockCmd(name, stdout, stderr string, rc int) func([]string) (string, string
 // localScan creates a LocalScanner, wires up the given RunCommandFn, sets
 // ToolAvailableFn to always-false (unless toolAvail is non-nil), and returns the result.
 func localScan(run func([]string) (string, string, int), toolAvail func(string) bool) models.ScanResult {
+	return localScanInDir("", run, toolAvail)
+}
+
+// localScanInDir is like localScan but also sets the scanner's working directory.
+// Pass dir="" to keep the default (usually the process cwd).
+func localScanInDir(dir string, run func([]string) (string, string, int), toolAvail func(string) bool) models.ScanResult {
 	s := scan.NewLocalScanner()
 	s.RunCommandFn = run
 	if toolAvail != nil {
 		s.ToolAvailableFn = toolAvail
 	} else {
 		s.ToolAvailableFn = func(string) bool { return false }
+	}
+	if dir != "" {
+		s.Cwd = dir
 	}
 	return s.Scan()
 }
@@ -186,32 +195,18 @@ func TestLocalScanner_SSHAgentEmpty(t *testing.T) {
 
 func TestLocalScanner_TerraformWithTFFiles(t *testing.T) {
 	dir := t.TempDir()
-	// Create fake .tf files
 	for _, name := range []string{"main.tf", "variables.tf"} {
-		f := filepath.Join(dir, name)
-		if err := os.WriteFile(f, []byte("# tf"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("# tf"), 0o644); err != nil {
 			t.Fatalf("failed to write %s: %v", name, err)
 		}
 	}
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(name string) bool { return name == "terraform" }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), func(name string) bool { return name == "terraform" })
 	assertResource(t, result.Findings, "terraform")
 }
 
 func TestLocalScanner_TerraformWithoutTFFiles(t *testing.T) {
 	dir := t.TempDir() // empty dir; no .tf files
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(name string) bool { return name == "terraform" }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), func(name string) bool { return name == "terraform" })
 	if contains(result.Findings, "terraform") {
 		t.Error("terraform finding should not appear when no .tf files exist")
 	}
@@ -219,17 +214,10 @@ func TestLocalScanner_TerraformWithoutTFFiles(t *testing.T) {
 
 func TestLocalScanner_TerraformNotInstalled(t *testing.T) {
 	dir := t.TempDir()
-	// Create a .tf file, but terraform binary is not available
 	if err := os.WriteFile(filepath.Join(dir, "main.tf"), []byte("# tf"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), nil)
 	if contains(result.Findings, "terraform") {
 		t.Error("terraform finding should not appear when terraform is not installed")
 	}
@@ -246,13 +234,7 @@ func TestLocalScanner_EnvFilesDetected(t *testing.T) {
 			t.Fatalf("failed to write %s: %v", name, err)
 		}
 	}
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), nil)
 	assertResource(t, result.Findings, ".env")
 }
 
@@ -262,25 +244,13 @@ func TestLocalScanner_EnvFileContentsNotExposed(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(secretContent), 0o644); err != nil {
 		t.Fatal(err)
 	}
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), nil)
 	assertNoSecretValue(t, result.Findings, secretContent)
 }
 
 func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 	dir := t.TempDir()
-
-	s := scan.NewLocalScanner()
-	s.RunCommandFn = mockRC("", "", scan.RCNotFound)
-	s.ToolAvailableFn = func(string) bool { return false }
-	s.Cwd = dir
-
-	result := s.Scan()
+	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), nil)
 	if contains(result.Findings, ".env") {
 		t.Error(".env finding should not appear in empty directory")
 	}
