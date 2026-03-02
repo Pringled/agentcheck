@@ -270,3 +270,59 @@ func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 
 	assertResource(t, result.Findings, tokenFile)
 }
+
+func TestAPIKeyScanner_ExtraEnvKeys_DuplicateInExtrasList(t *testing.T) {
+	// Same key listed twice in ExtraEnvKeys must produce exactly one finding.
+	const key = "CORP_INTERNAL_TOKEN"
+	t.Setenv(key, "secret-value")
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir:      t.TempDir(),
+		ExtraEnvKeys: []string{key, key}, // deliberate duplicate
+	}
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == key {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for duplicate extra key %q, got %d", key, count)
+	}
+}
+
+func TestAPIKeyScanner_ExtraCredentialFiles_DuplicateInExtrasList(t *testing.T) {
+	// Same path listed twice in ExtraCredentialFiles must produce exactly one finding.
+	home := t.TempDir()
+	tokenFile := filepath.Join(home, "corp_token")
+	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
+		t.Fatalf("create token file: %v", err)
+	}
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir: home,
+		ExtraCredentialFiles: []config.CredentialFile{
+			{Path: tokenFile, Label: "Corp internal token"},
+			{Path: tokenFile, Label: "Corp internal token (duplicate)"}, // deliberate duplicate
+		},
+	}
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == tokenFile {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for duplicate extra cred file %q, got %d", tokenFile, count)
+	}
+}

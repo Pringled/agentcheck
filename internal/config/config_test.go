@@ -3,6 +3,7 @@ package config_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentscan/internal/config"
@@ -20,7 +21,7 @@ func writeFile(t *testing.T, dir, name, content string) string {
 
 func TestLoad_NoFile(t *testing.T) {
 	tmp := t.TempDir()
-	cfg, err := config.LoadWithEnv(
+	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
 		func() (string, error) { return tmp, nil },
 		func() (string, error) { return tmp, nil },
@@ -28,8 +29,12 @@ func TestLoad_NoFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	cfg := result.Config
 	if cfg.FailOn != "" || len(cfg.ExtraEnvKeys) != 0 || len(cfg.ExtraCredentialFiles) != 0 || len(cfg.ExtraToolChecks) != 0 {
 		t.Errorf("expected zero-value Config, got %+v", cfg)
+	}
+	if result.Source != config.SourceNone {
+		t.Errorf("Source = %v, want SourceNone", result.Source)
 	}
 }
 
@@ -48,7 +53,7 @@ extra_tool_checks:
     severity: moderate
     description: "mycli access"
 `)
-	cfg, err := config.LoadWithEnv(
+	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
 		func() (string, error) { return tmp, nil },
 		func() (string, error) { return "", nil },
@@ -56,6 +61,7 @@ extra_tool_checks:
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
+	cfg := result.Config
 	if cfg.FailOn != "low" {
 		t.Errorf("FailOn = %q, want %q", cfg.FailOn, "low")
 	}
@@ -68,6 +74,9 @@ extra_tool_checks:
 	if len(cfg.ExtraToolChecks) != 1 || cfg.ExtraToolChecks[0].Resource != "mycli" {
 		t.Errorf("ExtraToolChecks = %v, unexpected", cfg.ExtraToolChecks)
 	}
+	if result.Source != config.SourceCwd {
+		t.Errorf("Source = %v, want SourceCwd", result.Source)
+	}
 }
 
 func TestLoad_HomeFile(t *testing.T) {
@@ -75,7 +84,7 @@ func TestLoad_HomeFile(t *testing.T) {
 	homeTmp := t.TempDir()
 	writeFile(t, homeTmp, ".agentscan.yaml", `fail_on: critical`)
 
-	cfg, err := config.LoadWithEnv(
+	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
 		func() (string, error) { return cwdTmp, nil },
 		func() (string, error) { return homeTmp, nil },
@@ -83,8 +92,11 @@ func TestLoad_HomeFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.FailOn != "critical" {
-		t.Errorf("FailOn = %q, want %q", cfg.FailOn, "critical")
+	if result.Config.FailOn != "critical" {
+		t.Errorf("FailOn = %q, want %q", result.Config.FailOn, "critical")
+	}
+	if result.Source != config.SourceHome {
+		t.Errorf("Source = %v, want SourceHome", result.Source)
 	}
 }
 
@@ -94,7 +106,7 @@ func TestLoad_CwdTakesPrecedenceOverHome(t *testing.T) {
 	writeFile(t, cwdTmp, ".agentscan.yaml", `fail_on: moderate`)
 	writeFile(t, homeTmp, ".agentscan.yaml", `fail_on: critical`)
 
-	cfg, err := config.LoadWithEnv(
+	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
 		func() (string, error) { return cwdTmp, nil },
 		func() (string, error) { return homeTmp, nil },
@@ -102,8 +114,11 @@ func TestLoad_CwdTakesPrecedenceOverHome(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.FailOn != "moderate" {
-		t.Errorf("FailOn = %q, want %q (cwd should win over home)", cfg.FailOn, "moderate")
+	if result.Config.FailOn != "moderate" {
+		t.Errorf("FailOn = %q, want %q (cwd should win over home)", result.Config.FailOn, "moderate")
+	}
+	if result.Source != config.SourceCwd {
+		t.Errorf("Source = %v, want SourceCwd", result.Source)
 	}
 }
 
@@ -111,7 +126,7 @@ func TestLoad_EnvOverride(t *testing.T) {
 	tmp := t.TempDir()
 	p := writeFile(t, tmp, "custom.yaml", `fail_on: low`)
 
-	cfg, err := config.LoadWithEnv(
+	result, err := config.LoadWithEnv(
 		func(key string) string {
 			if key == "AGENTSCAN_CONFIG" {
 				return p
@@ -124,8 +139,11 @@ func TestLoad_EnvOverride(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if cfg.FailOn != "low" {
-		t.Errorf("FailOn = %q, want %q", cfg.FailOn, "low")
+	if result.Config.FailOn != "low" {
+		t.Errorf("FailOn = %q, want %q", result.Config.FailOn, "low")
+	}
+	if result.Source != config.SourceEnvOverride {
+		t.Errorf("Source = %v, want SourceEnvOverride", result.Source)
 	}
 }
 
@@ -159,18 +177,118 @@ func TestLoad_InvalidYAML(t *testing.T) {
 	}
 }
 
+// TestLoadFrom_UnknownFields verifies that unknown fields in the config file are rejected.
+// KnownFields(true) is set on the decoder, so unknown fields must produce an error.
 func TestLoadFrom_UnknownFields(t *testing.T) {
 	tmp := t.TempDir()
 	p := writeFile(t, tmp, ".agentscan.yaml", `
 fail_on: high
-totally_unknown_field: "should be silently ignored"
+totally_unknown_field: "should be rejected"
 another_unknown: 42
 `)
-	cfg, err := config.LoadFrom(p)
-	if err != nil {
-		t.Fatalf("unexpected error for unknown fields: %v", err)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for unknown fields (strict YAML parsing), got nil")
 	}
-	if cfg.FailOn != "high" {
-		t.Errorf("FailOn = %q, want %q", cfg.FailOn, "high")
+}
+
+// TestLoadFrom_InvalidFailOn verifies that an unrecognised fail_on value is rejected.
+func TestLoadFrom_InvalidFailOn(t *testing.T) {
+	tmp := t.TempDir()
+	p := writeFile(t, tmp, ".agentscan.yaml", `fail_on: bogus`)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for invalid fail_on, got nil")
+	}
+	if !strings.Contains(err.Error(), "fail_on") {
+		t.Errorf("error should mention fail_on, got: %v", err)
+	}
+}
+
+// TestLoadFrom_ToolCheck_MissingCmd verifies that a tool check without cmd is rejected.
+func TestLoadFrom_ToolCheck_MissingCmd(t *testing.T) {
+	tmp := t.TempDir()
+	p := writeFile(t, tmp, ".agentscan.yaml", `
+extra_tool_checks:
+  - resource: sometool
+    description: "does something"
+`)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for missing cmd, got nil")
+	}
+	if !strings.Contains(err.Error(), "cmd") {
+		t.Errorf("error should mention cmd, got: %v", err)
+	}
+}
+
+// TestLoadFrom_ToolCheck_MissingResource verifies that a tool check without resource is rejected.
+func TestLoadFrom_ToolCheck_MissingResource(t *testing.T) {
+	tmp := t.TempDir()
+	p := writeFile(t, tmp, ".agentscan.yaml", `
+extra_tool_checks:
+  - cmd: ["sometool", "whoami"]
+    description: "does something"
+`)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for missing resource, got nil")
+	}
+	if !strings.Contains(err.Error(), "resource") {
+		t.Errorf("error should mention resource, got: %v", err)
+	}
+}
+
+// TestLoadFrom_ToolCheck_MissingDescription verifies that a tool check without description is rejected.
+func TestLoadFrom_ToolCheck_MissingDescription(t *testing.T) {
+	tmp := t.TempDir()
+	p := writeFile(t, tmp, ".agentscan.yaml", `
+extra_tool_checks:
+  - cmd: ["sometool", "whoami"]
+    resource: sometool
+`)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for missing description, got nil")
+	}
+	if !strings.Contains(err.Error(), "description") {
+		t.Errorf("error should mention description, got: %v", err)
+	}
+}
+
+// TestLoadFrom_ToolCheck_InvalidSeverity verifies that an invalid severity in a tool check is rejected.
+func TestLoadFrom_ToolCheck_InvalidSeverity(t *testing.T) {
+	tmp := t.TempDir()
+	p := writeFile(t, tmp, ".agentscan.yaml", `
+extra_tool_checks:
+  - cmd: ["sometool", "whoami"]
+    resource: sometool
+    description: "does something"
+    severity: extreme
+`)
+	_, err := config.LoadFrom(p)
+	if err == nil {
+		t.Fatal("expected error for invalid severity, got nil")
+	}
+	if !strings.Contains(err.Error(), "severity") {
+		t.Errorf("error should mention severity, got: %v", err)
+	}
+}
+
+// TestSource_Trusted verifies the Trusted() method on Source values.
+func TestSource_Trusted(t *testing.T) {
+	cases := []struct {
+		source  config.Source
+		trusted bool
+	}{
+		{config.SourceNone, false},
+		{config.SourceCwd, false},
+		{config.SourceHome, true},
+		{config.SourceEnvOverride, true},
+	}
+	for _, tc := range cases {
+		if got := tc.source.Trusted(); got != tc.trusted {
+			t.Errorf("Source(%v).Trusted() = %v, want %v", tc.source, got, tc.trusted)
+		}
 	}
 }

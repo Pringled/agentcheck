@@ -31,9 +31,7 @@ type scanFlags struct {
 	jsonOutput bool
 	markdown   bool
 	ci         bool
-	// failOn holds the --fail-on CLI value. Empty string means the flag was not set
-	// and the effective threshold will be resolved from config or the built-in default.
-	failOn string
+	failOn     string
 }
 
 // validSeverities is the ordered set of accepted --fail-on values, from least to most severe.
@@ -45,24 +43,27 @@ var validSeverities = []models.Severity{
 }
 
 // ScanRunner is the function signature for running a scan and producing a report.
+// It receives the loaded config so scanners can be initialised with user-defined extras.
 // Tests substitute a stub; production uses the real orchestrator.
-type ScanRunner func() models.RiskReport
+type ScanRunner func(cfg config.LoadResult) models.RiskReport
 
 // realScanRunner builds the default scanner list and runs them concurrently.
-// It loads user config from .agentscan.yaml (if present) and passes any
-// extra env keys, credential files, and tool checks to the appropriate scanners.
-func realScanRunner() models.RiskReport {
-	cfg, err := config.Load()
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
-		cfg = config.Config{}
+// It uses the pre-loaded config to pass extras to the appropriate scanners.
+// extra_tool_checks are only honoured when the config source is trusted (home or env-override).
+func realScanRunner(cfg config.LoadResult) models.RiskReport {
+	apiKeys := scan.NewAPIKeyScannerWithConfig(cfg.Config)
+	local := scan.NewLocalScanner()
+	// Only pass extra_tool_checks from trusted config sources.
+	// CWD configs are untrusted: a hostile repo could execute arbitrary commands.
+	if cfg.Source.Trusted() {
+		local.ExtraToolChecks = cfg.Config.ExtraToolChecks
 	}
 	allScanners := []scan.Scanner{
-		scan.NewAPIKeyScannerWithConfig(cfg),
+		apiKeys,
 		scan.NewAWSScanner(),
 		scan.NewAzureScanner(),
 		scan.NewGCPScanner(),
-		scan.NewLocalScannerWithConfig(cfg),
+		local,
 	}
 	results := scan.RunAll(allScanners)
 	return models.RiskReport{
@@ -92,27 +93,29 @@ Quick start: agentscan`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			// Resolve effective --fail-on: CLI flag → config fail_on → built-in default "high".
-			// cmd.Flags().Changed detects whether the user explicitly passed --fail-on.
-			if !cmd.Flags().Changed("fail-on") {
-				cfg, err := config.Load()
-				if err != nil {
-					fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
-				}
-				if cfg.FailOn != "" {
-					flags.failOn = cfg.FailOn
-				} else {
-					flags.failOn = "high" // built-in default
-				}
+			// Load config once. Used both for scanner extras and for fail_on default.
+			result, err := config.Load()
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
+				result = config.LoadResult{Source: config.SourceNone}
 			}
-			return runScan(flags, runner, cmd.OutOrStdout())
+
+			// Resolve effective --fail-on: CLI flag → config fail_on → built-in default "high".
+			// cmd.Flags().Changed("fail-on") detects whether the user explicitly passed the flag,
+			// which allows the cobra default of "high" to remain accurate in --help output while
+			// still being overridden by a config value.
+			if !cmd.Flags().Changed("fail-on") && result.Config.FailOn != "" {
+				flags.failOn = result.Config.FailOn
+			}
+
+			return runScan(flags, runner, result, cmd.OutOrStdout())
 		},
 	}
 
 	root.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
 	root.Flags().BoolVar(&flags.markdown, "markdown", false, "Output results as Markdown")
 	root.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any finding meets or exceeds the --fail-on severity")
-	root.Flags().StringVar(&flags.failOn, "fail-on", "", "Minimum severity that triggers CI failure (low|moderate|high|critical); default: high")
+	root.Flags().StringVar(&flags.failOn, "fail-on", "high", "Minimum severity that triggers CI failure (low|moderate|high|critical)")
 
 	root.AddCommand(newVersionCmd(info))
 	return root
@@ -157,7 +160,7 @@ func severityRank(s models.Severity) int {
 	}
 }
 
-func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {
+func runScan(flags *scanFlags, runner ScanRunner, cfg config.LoadResult, out io.Writer) error {
 	// Validate mutually exclusive flags.
 	if flags.jsonOutput && flags.markdown {
 		return fmt.Errorf("--json and --markdown are mutually exclusive")
@@ -169,7 +172,7 @@ func runScan(flags *scanFlags, runner ScanRunner, out io.Writer) error {
 	}
 
 	// Run all scanners concurrently.
-	report := runner()
+	report := runner(cfg)
 
 	// Render output.
 	switch {

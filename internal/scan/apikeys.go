@@ -93,14 +93,17 @@ func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
 	}
 
 	// Extra env keys from user config (sorted for deterministic output).
-	// Skip any that are already in the built-in set to avoid duplicates.
+	// Skip any that are already in the built-in set or seen earlier in the extras
+	// list to avoid duplicate findings.
+	seenExtra := make(map[string]bool, len(s.ExtraEnvKeys))
 	extraKeys := make([]string, len(s.ExtraEnvKeys))
 	copy(extraKeys, s.ExtraEnvKeys)
 	sort.Strings(extraKeys)
 	for _, key := range extraKeys {
-		if HighRiskEnvKeys[key] {
-			continue // already covered by built-in check above
+		if HighRiskEnvKeys[key] || seenExtra[key] {
+			continue // already covered by built-in check or earlier extra
 		}
+		seenExtra[key] = true
 		if val := os.Getenv(key); val != "" {
 			_ = val // value is intentionally discarded; presence only
 			findings = append(findings, envKeyFinding(key))
@@ -135,11 +138,17 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 	}
 
 	// Extra credential files from user config.
+	// Deduplicate by expanded path to avoid reporting the same file twice.
+	seenExtraPath := make(map[string]bool, len(s.ExtraCredentialFiles))
 	for _, cf := range s.ExtraCredentialFiles {
 		if homeDir == "" && len(cf.Path) > 0 && cf.Path[0] == '~' {
 			continue
 		}
 		expanded := expandHome(cf.Path, homeDir)
+		if seenExtraPath[expanded] {
+			continue // duplicate path in extras list
+		}
+		seenExtraPath[expanded] = true
 		if fileExists(expanded) {
 			findings = append(findings, models.Finding{
 				Scanner:     "api_keys",

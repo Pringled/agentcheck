@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Pringled/agentscan/internal/cli"
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
@@ -40,7 +40,7 @@ func reportWithSeverity(sev models.Severity) models.RiskReport {
 func newTestRoot() *cobra.Command {
 	return cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc1234", Date: "2026-01-01"},
-		func() models.RiskReport { return emptyReport() },
+		func(_ config.LoadResult) models.RiskReport { return emptyReport() },
 	)
 }
 
@@ -48,7 +48,7 @@ func TestVersionCommand(t *testing.T) {
 	var buf bytes.Buffer
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "1.2.3", Commit: "deadbeef", Date: "2026-02-27"},
-		func() models.RiskReport { return emptyReport() },
+		func(_ config.LoadResult) models.RiskReport { return emptyReport() },
 	)
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"version"})
@@ -126,7 +126,7 @@ func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := cli.NewRootCmdWithRunner(
 				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-				func() models.RiskReport { return reportWithSeverity(tc.severity) },
+				func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(tc.severity) },
 			)
 			var buf bytes.Buffer
 			cmd.SetOut(&buf)
@@ -143,7 +143,7 @@ func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
 func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
 	)
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
@@ -178,7 +178,7 @@ func TestRootCmd_ConfigFailOn_UsedWhenFlagAbsent(t *testing.T) {
 
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityLow) },
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityLow) },
 	)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -197,7 +197,7 @@ func TestRootCmd_FlagOverridesConfigFailOn(t *testing.T) {
 
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityLow) },
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityLow) },
 	)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -211,24 +211,13 @@ func TestRootCmd_FlagOverridesConfigFailOn(t *testing.T) {
 func TestRootCmd_BuiltinDefaultFailOn_WhenNoConfigAndNoFlag(t *testing.T) {
 	// No config file, no --fail-on flag: built-in default is "high".
 	// A MODERATE finding should NOT trigger CI.
-	// Ensure AGENTSCAN_CONFIG is not set and there's no .agentscan.yaml in cwd/home.
-	t.Setenv("AGENTSCAN_CONFIG", "")
-
-	// Point AGENTSCAN_CONFIG to a guaranteed-nonexistent path to avoid picking up
-	// any real config file from the developer's cwd or home directory.
-	noConfig := filepath.Join(t.TempDir(), "no-such.yaml")
-	t.Setenv("AGENTSCAN_CONFIG", noConfig)
-
-	// Actually, AGENTSCAN_CONFIG pointing to a missing file returns an error.
-	// Use empty dir as cwd workaround: we can't easily mock os.Getwd here.
-	// Instead, rely on the fact that the test runner's cwd has no .agentscan.yaml.
-	// Skip this approach: use AGENTSCAN_CONFIG pointing to an empty config instead.
+	// Use an empty config (no fail_on set) to avoid picking up any real developer config.
 	emptyConfig := writeConfigFile(t, ``) // no fail_on set
 	t.Setenv("AGENTSCAN_CONFIG", emptyConfig)
 
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityModerate) },
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityModerate) },
 	)
 	var buf bytes.Buffer
 	cmd.SetOut(&buf)
@@ -236,5 +225,40 @@ func TestRootCmd_BuiltinDefaultFailOn_WhenNoConfigAndNoFlag(t *testing.T) {
 	err := cmd.Execute()
 	if errors.Is(err, cli.ErrCIThresholdExceeded) {
 		t.Error("built-in default is 'high'; MODERATE finding should not trigger CI")
+	}
+}
+
+// TestRootCmd_CwdConfig_ToolChecksPassedThroughRunner verifies that the runner receives
+// the loaded config so it can gate extra_tool_checks on the config source's trust level.
+// This is a wiring test: the runner gets the config, it decides what to do with it.
+func TestRootCmd_CwdConfig_ToolChecksPassedThroughRunner(t *testing.T) {
+	cfgPath := writeConfigFile(t, `
+extra_tool_checks:
+  - cmd: ["mycli", "whoami"]
+    resource: mycli
+    description: "mycli access"
+`)
+	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+
+	var receivedCfg config.LoadResult
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func(cfg config.LoadResult) models.RiskReport {
+			receivedCfg = cfg
+			return emptyReport()
+		},
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// The runner must receive the config with the tool checks defined.
+	if len(receivedCfg.Config.ExtraToolChecks) != 1 {
+		t.Errorf("runner received %d tool checks, want 1", len(receivedCfg.Config.ExtraToolChecks))
+	}
+	// The source must be SourceEnvOverride (env var was set).
+	if receivedCfg.Source != config.SourceEnvOverride {
+		t.Errorf("runner received source %v, want SourceEnvOverride", receivedCfg.Source)
 	}
 }
