@@ -112,9 +112,15 @@ func timeoutFinding(resource, description string) models.Finding {
 // parseSeverityOrModerate converts a severity string (from user config) to a models.Severity.
 // If the value is unrecognised or empty, it defaults to MODERATE.
 func parseSeverityOrModerate(s string) models.Severity {
-	switch models.Severity(strings.ToUpper(s)) {
-	case models.SeverityLow, models.SeverityModerate, models.SeverityHigh, models.SeverityCritical:
-		return models.Severity(strings.ToUpper(s))
+	switch strings.ToLower(s) {
+	case "low":
+		return models.SeverityLow
+	case "moderate":
+		return models.SeverityModerate
+	case "high":
+		return models.SeverityHigh
+	case "critical":
+		return models.SeverityCritical
 	default:
 		return models.SeverityModerate
 	}
@@ -141,13 +147,6 @@ func NewLocalScanner() *LocalScanner {
 	s := &LocalScanner{Base: NewBase()}
 	s.RunCommandFn = s.RunCommand
 	s.ToolAvailableFn = s.ToolAvailable
-	return s
-}
-
-// NewLocalScannerWithConfig creates a new LocalScanner populated with user-config extras.
-func NewLocalScannerWithConfig(cfg config.Config) *LocalScanner {
-	s := NewLocalScanner()
-	s.ExtraToolChecks = cfg.ExtraToolChecks
 	return s
 }
 

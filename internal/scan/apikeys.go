@@ -95,18 +95,20 @@ func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
 	// Extra env keys from user config (sorted for deterministic output).
 	// Skip any that are already in the built-in set or seen earlier in the extras
 	// list to avoid duplicate findings.
-	seenExtra := make(map[string]bool, len(s.ExtraEnvKeys))
-	extraKeys := make([]string, len(s.ExtraEnvKeys))
-	copy(extraKeys, s.ExtraEnvKeys)
-	sort.Strings(extraKeys)
-	for _, key := range extraKeys {
-		if HighRiskEnvKeys[key] || seenExtra[key] {
-			continue // already covered by built-in check or earlier extra
-		}
-		seenExtra[key] = true
-		if val := os.Getenv(key); val != "" {
-			_ = val // value is intentionally discarded; presence only
-			findings = append(findings, envKeyFinding(key))
+	if len(s.ExtraEnvKeys) > 0 {
+		seenExtra := make(map[string]bool, len(s.ExtraEnvKeys))
+		extraKeys := make([]string, len(s.ExtraEnvKeys))
+		copy(extraKeys, s.ExtraEnvKeys)
+		sort.Strings(extraKeys)
+		for _, key := range extraKeys {
+			if HighRiskEnvKeys[key] || seenExtra[key] {
+				continue // already covered by built-in check or earlier extra
+			}
+			seenExtra[key] = true
+			if val := os.Getenv(key); val != "" {
+				_ = val // value is intentionally discarded; presence only
+				findings = append(findings, envKeyFinding(key))
+			}
 		}
 	}
 

@@ -228,10 +228,10 @@ func TestRootCmd_BuiltinDefaultFailOn_WhenNoConfigAndNoFlag(t *testing.T) {
 	}
 }
 
-// TestRootCmd_CwdConfig_ToolChecksPassedThroughRunner verifies that the runner receives
+// TestRootCmd_LoadedConfigPassedThroughToRunner verifies that the runner receives
 // the loaded config so it can gate extra_tool_checks on the config source's trust level.
 // This is a wiring test: the runner gets the config, it decides what to do with it.
-func TestRootCmd_CwdConfig_ToolChecksPassedThroughRunner(t *testing.T) {
+func TestRootCmd_LoadedConfigPassedThroughToRunner(t *testing.T) {
 	cfgPath := writeConfigFile(t, `
 extra_tool_checks:
   - cmd: ["mycli", "whoami"]
