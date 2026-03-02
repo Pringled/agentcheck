@@ -248,10 +248,24 @@ func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	for _, f := range result.Findings {
 		if f.Severity == models.SeverityUncertain {
 			found = true
+			// Collapsed finding must mention the inaccessible project in Detail.
+			if !strings.Contains(f.Detail, "my-project") {
+				t.Errorf("collapsed UNCERTAIN finding Detail should contain project name; got %q", f.Detail)
+			}
 		}
 	}
 	if !found {
 		t.Errorf("expected UNCERTAIN finding when IAM fetch fails; got %v", resourceSet(result.Findings))
+	}
+	// Must be exactly ONE uncertain finding, not one per project.
+	uncertainCount := 0
+	for _, f := range result.Findings {
+		if f.Severity == models.SeverityUncertain {
+			uncertainCount++
+		}
+	}
+	if uncertainCount != 1 {
+		t.Errorf("expected exactly 1 UNCERTAIN finding; got %d", uncertainCount)
 	}
 }
 
@@ -311,6 +325,79 @@ func TestGCPScanner_MultipleProjects(t *testing.T) {
 		if strings.Contains(f.Resource, "proj-c") && f.Severity != models.SeverityUncertain {
 			t.Errorf("proj-c (viewer only) should not produce a high-risk finding; got %v", f)
 		}
+	}
+}
+
+func TestGCPScanner_MultipleIAMFailuresCollapsed(t *testing.T) {
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+	// Three projects, all fail IAM fetch.
+	s := scan.NewGCPScanner()
+	s.RunCommandFn = mockGCP(auth, 0, gcpProjectsJSON("proj-a", "proj-b", "proj-c"), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"proj-a": {json: "", rc: 1},
+			"proj-b": {json: "", rc: 1},
+			"proj-c": {json: "", rc: 1},
+		},
+	)
+	result := s.Scan()
+
+	// Should be exactly ONE uncertain finding, not three.
+	uncertainCount := 0
+	for _, f := range result.Findings {
+		if f.Severity == models.SeverityUncertain {
+			uncertainCount++
+			// Detail must mention all three projects.
+			for _, proj := range []string{"proj-a", "proj-b", "proj-c"} {
+				if !strings.Contains(f.Detail, proj) {
+					t.Errorf("collapsed UNCERTAIN Detail missing %q; got %q", proj, f.Detail)
+				}
+			}
+			// Description must mention the count.
+			if !strings.Contains(f.Description, "3") {
+				t.Errorf("collapsed UNCERTAIN Description should mention count 3; got %q", f.Description)
+			}
+		}
+	}
+	if uncertainCount != 1 {
+		t.Errorf("expected exactly 1 collapsed UNCERTAIN finding; got %d", uncertainCount)
+	}
+}
+
+func TestGCPScanner_MixedAccessAndFailure(t *testing.T) {
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+	ownerPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+		{Role: "roles/owner", Members: []string{"user:test@example.com"}},
+	})
+	s := scan.NewGCPScanner()
+	s.RunCommandFn = mockGCP(auth, 0, gcpProjectsJSON("proj-ok", "proj-fail"), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"proj-ok":   {json: ownerPolicy, rc: 0},
+			"proj-fail": {json: "", rc: 1},
+		},
+	)
+	result := s.Scan()
+
+	// Must find roles/owner @ proj-ok.
+	assertResource(t, result.Findings, "roles/owner @ proj-ok")
+
+	// Must find exactly one UNCERTAIN finding mentioning proj-fail.
+	uncertainCount := 0
+	for _, f := range result.Findings {
+		if f.Severity == models.SeverityUncertain {
+			uncertainCount++
+			if !strings.Contains(f.Detail, "proj-fail") {
+				t.Errorf("UNCERTAIN Detail should mention proj-fail; got %q", f.Detail)
+			}
+		}
+	}
+	if uncertainCount != 1 {
+		t.Errorf("expected exactly 1 UNCERTAIN finding; got %d", uncertainCount)
 	}
 }
 

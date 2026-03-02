@@ -3,6 +3,8 @@ package scan_test
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -30,6 +32,8 @@ func awsAttachedPoliciesJSON(policyNames []string) string {
 }
 
 // mockAWS builds a RunCommandFn for the AWSScanner.
+// It dispatches based on subcommand; it does not inspect --profile flags
+// (used for tests that don't exercise profile scanning).
 func mockAWS(identityJSON string, identityRC int, policyJSON string, policyRC int) func([]string) (string, string, int) {
 	return func(cmd []string) (string, string, int) {
 		if len(cmd) < 2 {
@@ -43,6 +47,79 @@ func mockAWS(identityJSON string, identityRC int, policyJSON string, policyRC in
 		}
 		return "", "", scan.RCNotFound
 	}
+}
+
+// mockAWSWithProfiles builds a RunCommandFn that also handles per-profile calls.
+// profileIdentities maps profile name → (identityJSON, rc).
+// profilePolicies maps profile name → (policyJSON, rc).
+func mockAWSWithProfiles(
+	defaultIdentityJSON string, defaultIdentityRC int,
+	defaultPolicyJSON string, defaultPolicyRC int,
+	profileIdentities map[string]struct {
+		json string
+		rc   int
+	},
+	profilePolicies map[string]struct {
+		json string
+		rc   int
+	},
+) func([]string) (string, string, int) {
+	// Extract --profile value from a command slice (returns "" if absent).
+	profileOf := func(cmd []string) string {
+		for i, arg := range cmd {
+			if arg == "--profile" && i+1 < len(cmd) {
+				return cmd[i+1]
+			}
+		}
+		return ""
+	}
+	return func(cmd []string) (string, string, int) {
+		if len(cmd) < 2 {
+			return "", "", scan.RCNotFound
+		}
+		prof := profileOf(cmd)
+		if cmd[0] == "aws" && cmd[1] == "sts" {
+			if prof != "" {
+				if resp, ok := profileIdentities[prof]; ok {
+					return resp.json, "", resp.rc
+				}
+				return "", "", 1 // unknown profile → fail
+			}
+			return defaultIdentityJSON, "", defaultIdentityRC
+		}
+		if cmd[0] == "aws" && cmd[1] == "iam" {
+			if prof != "" {
+				if resp, ok := profilePolicies[prof]; ok {
+					return resp.json, "", resp.rc
+				}
+				return "", "", 1
+			}
+			return defaultPolicyJSON, "", defaultPolicyRC
+		}
+		return "", "", scan.RCNotFound
+	}
+}
+
+// writeAWSConfig writes an AWS credentials or config file in a temp dir and returns
+// the dir path so the scanner's HomeDir can be pointed at it.
+func writeAWSConfigFiles(t *testing.T, credentialsContent, configContent string) string {
+	t.Helper()
+	home := t.TempDir()
+	awsDir := filepath.Join(home, ".aws")
+	if err := os.MkdirAll(awsDir, 0o700); err != nil {
+		t.Fatalf("mkdir .aws: %v", err)
+	}
+	if credentialsContent != "" {
+		if err := os.WriteFile(filepath.Join(awsDir, "credentials"), []byte(credentialsContent), 0o600); err != nil {
+			t.Fatalf("write credentials: %v", err)
+		}
+	}
+	if configContent != "" {
+		if err := os.WriteFile(filepath.Join(awsDir, "config"), []byte(configContent), 0o600); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+	}
+	return home
 }
 
 func TestParseARN(t *testing.T) {
@@ -204,4 +281,185 @@ func TestAWSScanner_DetailContainsARN(t *testing.T) {
 		}
 	}
 	t.Error("no AdministratorAccess finding found")
+}
+
+func TestAWSScanner_NamedProfileHighRisk(t *testing.T) {
+	defaultARN := "arn:aws:iam::111111111111:user/alice"
+	profileARN := "arn:aws:iam::222222222222:user/bob"
+
+	home := writeAWSConfigFiles(t,
+		"[default]\naws_access_key_id=A\naws_secret_access_key=B\n\n[prod]\naws_access_key_id=C\naws_secret_access_key=D\n",
+		"",
+	)
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWSWithProfiles(
+		awsCallerIdentityJSON(defaultARN, "111111111111"), 0,
+		awsAttachedPoliciesJSON([]string{"AmazonS3ReadOnlyAccess"}), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"prod": {json: awsCallerIdentityJSON(profileARN, "222222222222"), rc: 0},
+		},
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"prod": {json: awsAttachedPoliciesJSON([]string{"AdministratorAccess"}), rc: 0},
+		},
+	)
+	result := s.Scan()
+
+	// Must find the profile finding.
+	found := false
+	for _, f := range result.Findings {
+		if strings.Contains(f.Resource, "AdministratorAccess") && strings.Contains(f.Resource, "prod") {
+			found = true
+			if f.Severity != models.SeverityHigh {
+				t.Errorf("profile finding severity = %v; want HIGH", f.Severity)
+			}
+			if !strings.Contains(f.Detail, "prod") {
+				t.Errorf("profile finding Detail should mention profile name; got %q", f.Detail)
+			}
+			if !strings.Contains(f.Detail, profileARN) {
+				t.Errorf("profile finding Detail should contain ARN; got %q", f.Detail)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("expected AdministratorAccess finding for 'prod' profile; got %v", resourceSet(result.Findings))
+	}
+}
+
+func TestAWSScanner_NamedProfileRoot(t *testing.T) {
+	defaultARN := "arn:aws:iam::111111111111:user/alice"
+	rootARN := "arn:aws:iam::999999999999:root"
+
+	home := writeAWSConfigFiles(t,
+		"",
+		"[default]\n[profile danger]\n",
+	)
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWSWithProfiles(
+		awsCallerIdentityJSON(defaultARN, "111111111111"), 0,
+		awsAttachedPoliciesJSON(nil), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"danger": {json: awsCallerIdentityJSON(rootARN, "999999999999"), rc: 0},
+		},
+		map[string]struct {
+			json string
+			rc   int
+		}{},
+	)
+	result := s.Scan()
+
+	found := false
+	for _, f := range result.Findings {
+		if f.Severity == models.SeverityCritical && strings.Contains(f.Resource, "danger") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected CRITICAL finding for root profile 'danger'; got %v", resourceSet(result.Findings))
+	}
+}
+
+func TestAWSScanner_NamedProfileUnusable(t *testing.T) {
+	defaultARN := "arn:aws:iam::111111111111:user/alice"
+
+	home := writeAWSConfigFiles(t,
+		"[default]\naws_access_key_id=A\n\n[expired]\naws_access_key_id=E\n",
+		"",
+	)
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWSWithProfiles(
+		awsCallerIdentityJSON(defaultARN, "111111111111"), 0,
+		awsAttachedPoliciesJSON(nil), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"expired": {json: "", rc: 1}, // credentials expired / invalid
+		},
+		map[string]struct {
+			json string
+			rc   int
+		}{},
+	)
+	result := s.Scan()
+
+	// No finding from unusable profile — should be silent.
+	for _, f := range result.Findings {
+		if strings.Contains(f.Resource, "expired") {
+			t.Errorf("unusable profile should produce no finding; got %v", f)
+		}
+	}
+}
+
+func TestAWSScanner_NoProfileFiles(t *testing.T) {
+	defaultARN := "arn:aws:iam::111111111111:user/alice"
+	home := t.TempDir() // no .aws directory at all
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWS(
+		awsCallerIdentityJSON(defaultARN, "111111111111"), 0,
+		awsAttachedPoliciesJSON(nil), 0,
+	)
+	result := s.Scan()
+
+	if result.Skipped {
+		t.Error("should not skip when no profile files exist")
+	}
+	// No crash; no spurious findings.
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings with no profile files and no high-risk default; got %v", resourceSet(result.Findings))
+	}
+}
+
+func TestAWSScanner_ProfileDeduplication(t *testing.T) {
+	// Same profile name appears in both credentials and config.
+	defaultARN := "arn:aws:iam::111111111111:user/alice"
+	profileARN := "arn:aws:iam::222222222222:user/bob"
+
+	home := writeAWSConfigFiles(t,
+		"[default]\n\n[shared]\naws_access_key_id=X\n",
+		"[default]\n[profile shared]\n", // same "shared" profile
+	)
+
+	callCount := 0
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = func(cmd []string) (string, string, int) {
+		if cmd[0] == "aws" && cmd[1] == "sts" {
+			// Track profile calls.
+			for i, arg := range cmd {
+				if arg == "--profile" && i+1 < len(cmd) {
+					callCount++
+					return awsCallerIdentityJSON(profileARN, "222222222222"), "", 0
+				}
+			}
+			return awsCallerIdentityJSON(defaultARN, "111111111111"), "", 0
+		}
+		if cmd[0] == "aws" && cmd[1] == "iam" {
+			return awsAttachedPoliciesJSON(nil), "", 0
+		}
+		return "", "", scan.RCNotFound
+	}
+	result := s.Scan()
+	_ = result
+
+	// "shared" appears in both files; should only be scanned once.
+	if callCount != 1 {
+		t.Errorf("deduplicated profile should be scanned exactly once; called %d times", callCount)
+	}
 }
