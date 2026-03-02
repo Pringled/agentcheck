@@ -1,6 +1,6 @@
 # agentscan
 
-> Know your blast radius before running an AI agent.
+> Instant Security Scanning for AI Agents
 
 <div align="center">
 
@@ -75,21 +75,17 @@ agentscan
 | Kubernetes | Active context, whether it points at a prod cluster               |
 | Local      | Docker daemon, SSH keys, Terraform state, .env files             |
 
-Missing tools (e.g. no `gcloud` installed) are shown as SKIPPED, not errors.
-
 Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` findings (checks that timed out) are shown separately and never trigger CI failure.
 
 ## Use as a Safety Hook
 
-The most useful thing you can do: make it impossible to launch an AI agent without seeing your blast radius first.
+A useful pattern is to wrap your agent commands so every session starts with a scan:
 
 ```bash
 # Add to your .zshrc or .bashrc
 alias claude='agentscan && claude'
 alias cursor='agentscan && cursor'
 ```
-
-Every agent session starts with a 3-second scan.
 
 ## Output Formats
 
@@ -190,12 +186,12 @@ A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not
 
 </details>
 
-## Privacy & Security
+## Main Features
 
+- **Fast.** Full scan in under 3 seconds via concurrent execution.
 - **Read-only.** Zero writes to disk, environment, or cloud.
 - **No secret values.** Presence-only detection — values never appear in output.
 - **No direct API calls.** Invokes your existing CLI sessions (`gcloud`, `aws`, `az`), which may make calls using your credentials.
-- **Fast.** Full scan in under 3 seconds via concurrent execution.
 
 ## Install
 
@@ -215,6 +211,10 @@ go build -o agentscan ./cmd/agentscan
 ```bash
 agentscan version
 ```
+
+## Author
+
+Thomas van Dongen
 
 ## License
 
