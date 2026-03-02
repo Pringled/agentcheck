@@ -137,8 +137,53 @@ Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise.
   run: agentscan --ci
 ```
 
-<!-- TODO: support reading --fail-on threshold from a config file (e.g. .agentscan.yaml)
-     so teams can standardize thresholds without repeating flags in every pipeline. -->
+## Config File
+
+Create `~/.agentscan.yaml` for user-level defaults, or `.agentscan.yaml` in the current working directory for project-level settings.
+
+```yaml
+# .agentscan.yaml
+
+# Default CI failure threshold — overridden by --fail-on on the CLI.
+fail_on: critical
+
+# Additional environment variable names to flag as high-risk.
+# Appended to the built-in set; built-ins cannot be removed.
+extra_env_keys:
+  - CORP_INTERNAL_API_KEY
+  - MY_SERVICE_TOKEN
+
+# Additional credential files or directories to check for presence.
+# Paths support ~ for home directory.
+extra_credential_files:
+  - path: ~/.config/mycorp/token
+    label: "MyCorp internal credentials"
+
+# Additional CLI tool checks. rc==0 means confirmed access.
+# severity: low | moderate | high | critical
+# NOTE: only honoured from trusted sources — see security note below.
+extra_tool_checks:
+  - cmd: ["mycli", "whoami"]
+    resource: mycli
+    severity: moderate
+    description: "An AI agent running in this shell has access to mycli (internal deploy tool)."
+```
+
+**Config file search order** (first found wins):
+
+1. Path given by `$AGENTSCAN_CONFIG` environment variable
+2. `.agentscan.yaml` in the current working directory
+3. `~/.agentscan.yaml` in the user's home directory
+
+CLI flags always take precedence over config file values (`--fail-on` overrides `fail_on`).
+
+**Security note — trusted vs. untrusted sources:**
+
+`$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are *trusted* sources (you placed them there).
+A project-root `.agentscan.yaml` is *untrusted* — agentscan restricts what it can do:
+
+- `extra_tool_checks` is **ignored** from a project-root config. A hostile repository must not be able to execute arbitrary commands when agentscan is run inside it.
+- `fail_on` is **ignored** from a project-root config. A hostile repository must not be able to weaken `agentscan --ci` by raising the failure threshold.
 
 ## Privacy & Security
 

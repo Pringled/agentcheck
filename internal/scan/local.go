@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
@@ -119,6 +120,9 @@ type LocalScanner struct {
 	RunCommandFn func(cmd []string) (stdout, stderr string, rc int)
 	// ToolAvailableFn can be replaced in tests to mock PATH lookups.
 	ToolAvailableFn func(name string) bool
+	// ExtraToolChecks lists additional CLI tool checks from the user config.
+	// These are run in addition to the built-in simpleToolChecks list.
+	ExtraToolChecks []config.ToolCheck
 }
 
 // NewLocalScanner creates a new LocalScanner with default settings.
@@ -148,25 +152,58 @@ func (s *LocalScanner) Scan() models.ScanResult {
 	}
 }
 
-// scanSimpleTools runs all binary-outcome CLI tool checks.
+// scanSimpleTools runs all binary-outcome CLI tool checks (built-in and user-configured).
 func (s *LocalScanner) scanSimpleTools() []models.Finding {
 	var findings []models.Finding
+
+	// Built-in checks.
 	for _, check := range simpleToolChecks {
-		_, _, rc := s.RunCommandFn(check.cmd)
-		switch rc {
-		case RCTimeout:
-			resource := check.confirmedFinding.Resource
-			findings = append(findings, timeoutFinding(
-				resource,
-				fmt.Sprintf("An AI agent running in this shell may have access to %s; "+
-					"the check timed out and could not confirm.", resource),
-			))
-		case 0:
-			findings = append(findings, check.confirmedFinding)
+		resource := check.confirmedFinding.Resource
+		if f := s.runToolCheck(check.cmd, resource, func() models.Finding { return check.confirmedFinding }); f != nil {
+			findings = append(findings, *f)
 		}
-		// Any other non-zero rc: tool absent or not configured; no finding.
 	}
+
+	// Extra tool checks from user config.
+	for _, tc := range s.ExtraToolChecks {
+		if len(tc.Cmd) == 0 {
+			continue
+		}
+		if f := s.runToolCheck(tc.Cmd, tc.Resource, func() models.Finding {
+			return models.Finding{
+				Scanner:     "local",
+				Resource:    tc.Resource,
+				Severity:    models.ParseSeverityOrModerate(tc.Severity),
+				Description: tc.Description,
+			}
+		}); f != nil {
+			findings = append(findings, *f)
+		}
+	}
+
 	return findings
+}
+
+// runToolCheck executes cmd and returns a finding based on the exit code:
+//   - rc == 0: returns the confirmed finding from confirmedFn.
+//   - rc == RCTimeout: returns an UNCERTAIN finding.
+//   - any other non-zero rc: returns nil (tool absent or not configured).
+func (s *LocalScanner) runToolCheck(cmd []string, resource string, confirmedFn func() models.Finding) *models.Finding {
+	_, _, rc := s.RunCommandFn(cmd)
+	switch rc {
+	case RCTimeout:
+		f := timeoutFinding(
+			resource,
+			fmt.Sprintf("An AI agent running in this shell may have access to %s; "+
+				"the check timed out and could not confirm.", resource),
+		)
+		return &f
+	case 0:
+		f := confirmedFn()
+		return &f
+	default:
+		return nil
+	}
 }
 
 // scanKubernetes detects active kubectl context and wildcard Kubernetes permissions.

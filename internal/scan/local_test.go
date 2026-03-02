@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/scan"
 )
@@ -263,4 +264,91 @@ func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 	if contains(result.Findings, ".env") {
 		t.Error(".env finding should not appear in empty directory")
 	}
+}
+
+func TestLocalScanner_ExtraToolChecks_Confirmed(t *testing.T) {
+	s := scan.NewLocalScanner()
+	s.RunCommandFn = func(cmd []string) (string, string, int) {
+		if len(cmd) > 0 && cmd[0] == "mycli" {
+			return "", "", 0 // rc==0: tool confirmed
+		}
+		return "", "", scan.RCNotFound
+	}
+	s.ToolAvailableFn = func(string) bool { return false }
+	s.ExtraToolChecks = []config.ToolCheck{
+		{
+			Cmd:         []string{"mycli", "whoami"},
+			Resource:    "mycli",
+			Severity:    "moderate",
+			Description: "An AI agent running in this shell has access to mycli.",
+		},
+	}
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "mycli")
+	for _, f := range result.Findings {
+		if f.Resource == "mycli" && f.Severity != models.SeverityModerate {
+			t.Errorf("extra tool check severity = %q, want MODERATE", f.Severity)
+		}
+	}
+}
+
+func TestLocalScanner_ExtraToolChecks_Timeout(t *testing.T) {
+	s := scan.NewLocalScanner()
+	s.RunCommandFn = func(cmd []string) (string, string, int) {
+		if len(cmd) > 0 && cmd[0] == "mycli" {
+			return "", "", scan.RCTimeout
+		}
+		return "", "", scan.RCNotFound
+	}
+	s.ToolAvailableFn = func(string) bool { return false }
+	s.ExtraToolChecks = []config.ToolCheck{
+		{
+			Cmd:      []string{"mycli", "whoami"},
+			Resource: "mycli",
+		},
+	}
+	result := s.Scan()
+
+	assertTimeoutFinding(t, result.Findings, "mycli")
+}
+
+func TestLocalScanner_ExtraToolChecks_Absent(t *testing.T) {
+	// Non-zero, non-timeout rc: tool absent, no finding expected.
+	s := scan.NewLocalScanner()
+	s.RunCommandFn = func([]string) (string, string, int) { return "", "", 1 }
+	s.ToolAvailableFn = func(string) bool { return false }
+	s.ExtraToolChecks = []config.ToolCheck{
+		{Cmd: []string{"mycli"}, Resource: "mycli"},
+	}
+	result := s.Scan()
+
+	if contains(result.Findings, "mycli") {
+		t.Error("no finding expected when extra tool check returns non-zero rc")
+	}
+}
+
+func TestLocalScanner_ExtraToolChecks_UnknownSeverityDefaultsToModerate(t *testing.T) {
+	s := scan.NewLocalScanner()
+	s.RunCommandFn = func(cmd []string) (string, string, int) {
+		if len(cmd) > 0 && cmd[0] == "mycli" {
+			return "", "", 0
+		}
+		return "", "", scan.RCNotFound
+	}
+	s.ToolAvailableFn = func(string) bool { return false }
+	s.ExtraToolChecks = []config.ToolCheck{
+		{Cmd: []string{"mycli"}, Resource: "mycli", Severity: "bogus"},
+	}
+	result := s.Scan()
+
+	for _, f := range result.Findings {
+		if f.Resource == "mycli" {
+			if f.Severity != models.SeverityModerate {
+				t.Errorf("unknown severity should default to MODERATE, got %q", f.Severity)
+			}
+			return
+		}
+	}
+	t.Error("expected finding for mycli with bogus severity")
 }

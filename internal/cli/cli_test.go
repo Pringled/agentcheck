@@ -3,12 +3,14 @@ package cli_test
 import (
 	"bytes"
 	"errors"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Pringled/agentscan/internal/cli"
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
@@ -38,7 +40,7 @@ func reportWithSeverity(sev models.Severity) models.RiskReport {
 func newTestRoot() *cobra.Command {
 	return cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc1234", Date: "2026-01-01"},
-		func() models.RiskReport { return emptyReport() },
+		func(_ config.LoadResult) models.RiskReport { return emptyReport() },
 	)
 }
 
@@ -46,7 +48,7 @@ func TestVersionCommand(t *testing.T) {
 	var buf bytes.Buffer
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "1.2.3", Commit: "deadbeef", Date: "2026-02-27"},
-		func() models.RiskReport { return emptyReport() },
+		func(_ config.LoadResult) models.RiskReport { return emptyReport() },
 	)
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"version"})
@@ -124,7 +126,7 @@ func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := cli.NewRootCmdWithRunner(
 				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-				func() models.RiskReport { return reportWithSeverity(tc.severity) },
+				func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(tc.severity) },
 			)
 			var buf bytes.Buffer
 			cmd.SetOut(&buf)
@@ -141,7 +143,7 @@ func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
 func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
 	)
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
@@ -150,5 +152,152 @@ func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd.Execute() //nolint:errcheck // we only care about stderr content here
 	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
 		t.Errorf("cobra must not print sentinel to stderr; got: %q", errBuf.String())
+	}
+}
+
+// writeConfigFile writes content to a temp file and returns its path.
+func writeConfigFile(t *testing.T, content string) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "agentscan-*.yaml")
+	if err != nil {
+		t.Fatalf("create temp config file: %v", err)
+	}
+	if _, err := f.WriteString(content); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close config file: %v", err)
+	}
+	return f.Name()
+}
+
+// TestRootCmd_FailOnPrecedence verifies the three-level fail_on precedence:
+// CLI flag → config fail_on → built-in default "high".
+// All cases use AGENTSCAN_CONFIG so no real developer config is picked up.
+func TestRootCmd_FailOnPrecedence(t *testing.T) {
+	cases := []struct {
+		name          string
+		configContent string          // YAML written to AGENTSCAN_CONFIG
+		args          []string        // args to pass (may include --fail-on)
+		findingSev    models.Severity // severity produced by the stub runner
+		wantExceed    bool
+	}{
+		{
+			name:          "config fail_on used when flag absent",
+			configContent: `fail_on: low`,
+			args:          []string{"--ci"},
+			findingSev:    models.SeverityLow,
+			wantExceed:    true, // low threshold → LOW finding triggers CI
+		},
+		{
+			name:          "explicit flag overrides config fail_on",
+			configContent: `fail_on: low`,
+			args:          []string{"--ci", "--fail-on", "high"},
+			findingSev:    models.SeverityLow,
+			wantExceed:    false, // high threshold → LOW finding does NOT trigger
+		},
+		{
+			name:          "built-in default high when no config and no flag",
+			configContent: ``, // no fail_on set
+			args:          []string{"--ci"},
+			findingSev:    models.SeverityModerate,
+			wantExceed:    false, // default high → MODERATE does NOT trigger
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath := writeConfigFile(t, tc.configContent)
+			t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+
+			sev := tc.findingSev
+			cmd := cli.NewRootCmdWithRunner(
+				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+				func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(sev) },
+			)
+			var buf bytes.Buffer
+			cmd.SetOut(&buf)
+			cmd.SetArgs(tc.args)
+			err := cmd.Execute()
+			exceeded := errors.Is(err, cli.ErrCIThresholdExceeded)
+			if exceeded != tc.wantExceed {
+				t.Errorf("CI exceeded = %v; want %v (err: %v)", exceeded, tc.wantExceed, err)
+			}
+		})
+	}
+}
+
+// TestRootCmd_LoadedConfigPassedThroughToRunner verifies that the runner receives
+// the loaded config so it can gate extra_tool_checks on the config source's trust level.
+// This is a wiring test: the runner gets the config, it decides what to do with it.
+func TestRootCmd_LoadedConfigPassedThroughToRunner(t *testing.T) {
+	cfgPath := writeConfigFile(t, `
+extra_tool_checks:
+  - cmd: ["mycli", "whoami"]
+    resource: mycli
+    description: "mycli access"
+`)
+	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+
+	var receivedCfg config.LoadResult
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func(cfg config.LoadResult) models.RiskReport {
+			receivedCfg = cfg
+			return emptyReport()
+		},
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// The runner must receive the config with the tool checks defined.
+	if len(receivedCfg.Config.ExtraToolChecks) != 1 {
+		t.Errorf("runner received %d tool checks, want 1", len(receivedCfg.Config.ExtraToolChecks))
+	}
+	// The source must be SourceEnvOverride (env var was set).
+	if receivedCfg.Source != config.SourceEnvOverride {
+		t.Errorf("runner received source %v, want SourceEnvOverride", receivedCfg.Source)
+	}
+}
+
+// TestRootCmd_CwdConfigFailOn_Ignored verifies that fail_on from a CWD config
+// (untrusted source) is NOT applied — a hostile repo must not be able to weaken
+// CI policy by setting fail_on: critical in its .agentscan.yaml.
+func TestRootCmd_CwdConfigFailOn_Ignored(t *testing.T) {
+	// Clear AGENTSCAN_CONFIG so the CWD path is used.
+	t.Setenv("AGENTSCAN_CONFIG", "")
+
+	// Write .agentscan.yaml into a temp dir and chdir into it.
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/.agentscan.yaml", []byte("fail_on: critical\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(orig); err != nil {
+			t.Errorf("restore cwd: %v", err)
+		}
+	})
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+
+	// With fail_on: critical from CWD (untrusted), the effective threshold must
+	// remain the built-in default "high". A HIGH finding must therefore still trigger CI.
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityHigh) },
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag; CWD fail_on must be ignored
+	err = cmd.Execute()
+	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
+		t.Error("CWD config fail_on: critical must be ignored; HIGH finding should trigger CI at the built-in 'high' threshold")
 	}
 }
