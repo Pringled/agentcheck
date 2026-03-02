@@ -297,11 +297,10 @@ func TestTableFormatter_WithFindings_ContainsSummary(t *testing.T) {
 	if !strings.Contains(out, "Summary") {
 		t.Error("table output must contain 'Summary'")
 	}
-	if !strings.Contains(out, "scanners run") {
-		t.Error("table output must contain 'scanners run'")
+	if !strings.Contains(out, "scanners:") {
+		t.Error("table output must contain 'scanners:'")
 	}
 }
-
 func TestTableFormatter_SummaryShowsSeverityCounts(t *testing.T) {
 	var buf bytes.Buffer
 	report := makeReport(
@@ -315,5 +314,28 @@ func TestTableFormatter_SummaryShowsSeverityCounts(t *testing.T) {
 	}
 	if !strings.Contains(out, "high") {
 		t.Error("table summary must show 'high' count")
+	}
+}
+
+func TestTableFormatter_SummaryShowsScannerNames(t *testing.T) {
+	var buf bytes.Buffer
+	reason := "binary not found"
+	report := models.RiskReport{
+		ScanResults: []models.ScanResult{
+			{ScannerName: "api_keys", Findings: []models.Finding{finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)}},
+			{ScannerName: "aws", Skipped: true, SkipReason: &reason},
+		},
+		Summary: scan.Summarise([]models.ScanResult{
+			{ScannerName: "api_keys", Findings: []models.Finding{finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)}},
+			{ScannerName: "aws", Skipped: true, SkipReason: &reason},
+		}),
+	}
+	(output.TableFormatter{Out: &buf}).Render(report)
+	out := buf.String()
+	if !strings.Contains(out, "scanners: api_keys") {
+		t.Errorf("table summary must list run scanner names, got:\n%s", out)
+	}
+	if !strings.Contains(out, "skipped: aws") {
+		t.Errorf("table summary must list skipped scanner names, got:\n%s", out)
 	}
 }
