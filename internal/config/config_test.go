@@ -192,86 +192,70 @@ another_unknown: 42
 	}
 }
 
-// TestLoadFrom_InvalidFailOn verifies that an unrecognised fail_on value is rejected.
-func TestLoadFrom_InvalidFailOn(t *testing.T) {
-	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `fail_on: bogus`)
-	_, err := config.LoadFrom(p)
-	if err == nil {
-		t.Fatal("expected error for invalid fail_on, got nil")
-	}
-	if !strings.Contains(err.Error(), "fail_on") {
-		t.Errorf("error should mention fail_on, got: %v", err)
-	}
-}
-
-// TestLoadFrom_ToolCheck_MissingCmd verifies that a tool check without cmd is rejected.
-func TestLoadFrom_ToolCheck_MissingCmd(t *testing.T) {
-	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `
+// TestLoadFrom_ValidationErrors verifies that invalid config fields are rejected.
+// Each case writes a YAML snippet, calls LoadFrom, and asserts an error containing wantErrContains.
+func TestLoadFrom_ValidationErrors(t *testing.T) {
+	cases := []struct {
+		name            string
+		yaml            string
+		wantErrContains string
+	}{
+		{
+			name:            "invalid fail_on value",
+			yaml:            `fail_on: bogus`,
+			wantErrContains: "fail_on",
+		},
+		{
+			name: "tool check missing cmd",
+			yaml: `
 extra_tool_checks:
   - resource: sometool
     description: "does something"
-`)
-	_, err := config.LoadFrom(p)
-	if err == nil {
-		t.Fatal("expected error for missing cmd, got nil")
-	}
-	if !strings.Contains(err.Error(), "cmd") {
-		t.Errorf("error should mention cmd, got: %v", err)
-	}
-}
-
-// TestLoadFrom_ToolCheck_MissingResource verifies that a tool check without resource is rejected.
-func TestLoadFrom_ToolCheck_MissingResource(t *testing.T) {
-	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `
+`,
+			wantErrContains: "cmd",
+		},
+		{
+			name: "tool check missing resource",
+			yaml: `
 extra_tool_checks:
   - cmd: ["sometool", "whoami"]
     description: "does something"
-`)
-	_, err := config.LoadFrom(p)
-	if err == nil {
-		t.Fatal("expected error for missing resource, got nil")
-	}
-	if !strings.Contains(err.Error(), "resource") {
-		t.Errorf("error should mention resource, got: %v", err)
-	}
-}
-
-// TestLoadFrom_ToolCheck_MissingDescription verifies that a tool check without description is rejected.
-func TestLoadFrom_ToolCheck_MissingDescription(t *testing.T) {
-	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `
+`,
+			wantErrContains: "resource",
+		},
+		{
+			name: "tool check missing description",
+			yaml: `
 extra_tool_checks:
   - cmd: ["sometool", "whoami"]
     resource: sometool
-`)
-	_, err := config.LoadFrom(p)
-	if err == nil {
-		t.Fatal("expected error for missing description, got nil")
-	}
-	if !strings.Contains(err.Error(), "description") {
-		t.Errorf("error should mention description, got: %v", err)
-	}
-}
-
-// TestLoadFrom_ToolCheck_InvalidSeverity verifies that an invalid severity in a tool check is rejected.
-func TestLoadFrom_ToolCheck_InvalidSeverity(t *testing.T) {
-	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `
+`,
+			wantErrContains: "description",
+		},
+		{
+			name: "tool check invalid severity",
+			yaml: `
 extra_tool_checks:
   - cmd: ["sometool", "whoami"]
     resource: sometool
     description: "does something"
     severity: extreme
-`)
-	_, err := config.LoadFrom(p)
-	if err == nil {
-		t.Fatal("expected error for invalid severity, got nil")
+`,
+			wantErrContains: "severity",
+		},
 	}
-	if !strings.Contains(err.Error(), "severity") {
-		t.Errorf("error should mention severity, got: %v", err)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			p := writeFile(t, tmp, ".agentscan.yaml", tc.yaml)
+			_, err := config.LoadFrom(p)
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantErrContains)
+			}
+			if !strings.Contains(err.Error(), tc.wantErrContains) {
+				t.Errorf("error should contain %q; got: %v", tc.wantErrContains, err)
+			}
+		})
 	}
 }
 

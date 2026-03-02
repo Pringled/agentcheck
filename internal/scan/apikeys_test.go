@@ -10,6 +10,19 @@ import (
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
+// clearHighRiskEnv unsets all built-in high-risk environment variables for the duration of the test.
+func clearHighRiskEnv(t *testing.T) {
+	t.Helper()
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+}
+
+// newScannerWithHome creates an APIKeyScanner with HomeDir set to home and no extras.
+func newScannerWithHome(home string) *scan.APIKeyScanner {
+	return &scan.APIKeyScanner{HomeDir: home}
+}
+
 func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 	known := []string{
 		"OPENAI_API_KEY",
@@ -51,14 +64,9 @@ func TestAPIKeyScanner_NeverStoresSecretValue(t *testing.T) {
 }
 
 func TestAPIKeyScanner_EmptyEnvNoFindings(t *testing.T) {
-	// Unset all high-risk env keys and use an empty temp home dir so we can
-	// assert zero findings cleanly without interference from the test runner's
-	// real credential files.
-	for key := range scan.HighRiskEnvKeys {
-		t.Setenv(key, "")
-	}
+	clearHighRiskEnv(t)
 
-	s := &scan.APIKeyScanner{HomeDir: t.TempDir()}
+	s := newScannerWithHome(t.TempDir())
 	result := s.Scan()
 
 	if result.Skipped {
@@ -92,12 +100,9 @@ func TestAPIKeyScanner_DetectsCredentialFile(t *testing.T) {
 	if err := os.WriteFile(credFile, []byte("[default]\naws_access_key_id=AKIAIOSFODNN7EXAMPLE\n"), 0o600); err != nil {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
+	clearHighRiskEnv(t)
 
-	for key := range scan.HighRiskEnvKeys {
-		t.Setenv(key, "")
-	}
-
-	s := &scan.APIKeyScanner{HomeDir: home}
+	s := newScannerWithHome(home)
 	result := s.Scan()
 
 	assertResource(t, result.Findings, credFile)
@@ -114,12 +119,9 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 	if err := os.WriteFile(credFile, []byte(secretContent), 0o600); err != nil {
 		t.Fatalf("failed to write credentials file: %v", err)
 	}
+	clearHighRiskEnv(t)
 
-	for key := range scan.HighRiskEnvKeys {
-		t.Setenv(key, "")
-	}
-
-	s := &scan.APIKeyScanner{HomeDir: home}
+	s := newScannerWithHome(home)
 	result := s.Scan()
 
 	assertNoSecretValue(t, result.Findings, secretContent)
@@ -127,13 +129,9 @@ func TestAPIKeyScanner_CredentialFileContentNotInFindings(t *testing.T) {
 }
 
 func TestAPIKeyScanner_NoCredentialFileNoFinding(t *testing.T) {
-	home := t.TempDir() // empty home dir; no credential files
+	clearHighRiskEnv(t)
 
-	for key := range scan.HighRiskEnvKeys {
-		t.Setenv(key, "")
-	}
-
-	s := &scan.APIKeyScanner{HomeDir: home}
+	s := newScannerWithHome(t.TempDir())
 	result := s.Scan()
 
 	if result.Skipped {
@@ -150,12 +148,9 @@ func TestAPIKeyScanner_GCPCredentialsDirDetected(t *testing.T) {
 	if err := os.MkdirAll(gcloudDir, 0o700); err != nil {
 		t.Fatalf("failed to create gcloud dir: %v", err)
 	}
+	clearHighRiskEnv(t)
 
-	for key := range scan.HighRiskEnvKeys {
-		t.Setenv(key, "")
-	}
-
-	s := &scan.APIKeyScanner{HomeDir: home}
+	s := newScannerWithHome(home)
 	result := s.Scan()
 
 	assertResource(t, result.Findings, gcloudDir)
@@ -181,10 +176,7 @@ func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 func TestAPIKeyScanner_ExtraEnvKeys_Detected(t *testing.T) {
 	const key = "CORP_INTERNAL_TOKEN"
 	t.Setenv(key, "secret-value")
-	// Clear all built-in keys so we only see the extra one.
-	for k := range scan.HighRiskEnvKeys {
-		t.Setenv(k, "")
-	}
+	clearHighRiskEnv(t)
 
 	s := &scan.APIKeyScanner{
 		HomeDir:      t.TempDir(),
@@ -195,44 +187,90 @@ func TestAPIKeyScanner_ExtraEnvKeys_Detected(t *testing.T) {
 	assertResource(t, result.Findings, key)
 }
 
-func TestAPIKeyScanner_ExtraEnvKeys_NotDuplicated(t *testing.T) {
-	// If an extra key is already in the built-in set, it should not produce two findings.
-	const key = "OPENAI_API_KEY"
-	t.Setenv(key, "sk-test")
-	for k := range scan.HighRiskEnvKeys {
-		if k != key {
-			t.Setenv(k, "")
-		}
+// TestAPIKeyScanner_NoDuplicateFindings verifies deduplication across several scenarios:
+// extra key matching a built-in, same extra key listed twice, same extra file listed twice.
+func TestAPIKeyScanner_NoDuplicateFindings(t *testing.T) {
+	cases := []struct {
+		name        string
+		makeScanner func(home string) *scan.APIKeyScanner
+		setup       func(t *testing.T, home string) string // returns the resource to count
+	}{
+		{
+			name: "extra env key already in built-in set",
+			makeScanner: func(home string) *scan.APIKeyScanner {
+				return &scan.APIKeyScanner{HomeDir: home, ExtraEnvKeys: []string{"OPENAI_API_KEY"}}
+			},
+			setup: func(t *testing.T, _ string) string {
+				t.Setenv("OPENAI_API_KEY", "sk-test")
+				for k := range scan.HighRiskEnvKeys {
+					if k != "OPENAI_API_KEY" {
+						t.Setenv(k, "")
+					}
+				}
+				return "OPENAI_API_KEY"
+			},
+		},
+		{
+			name: "same extra env key listed twice",
+			makeScanner: func(home string) *scan.APIKeyScanner {
+				return &scan.APIKeyScanner{HomeDir: home, ExtraEnvKeys: []string{"CORP_INTERNAL_TOKEN", "CORP_INTERNAL_TOKEN"}}
+			},
+			setup: func(t *testing.T, _ string) string {
+				t.Setenv("CORP_INTERNAL_TOKEN", "secret-value")
+				clearHighRiskEnv(t)
+				return "CORP_INTERNAL_TOKEN"
+			},
+		},
+		{
+			name: "same extra credential file listed twice",
+			makeScanner: func(home string) *scan.APIKeyScanner {
+				tokenFile := filepath.Join(home, "corp_token")
+				return &scan.APIKeyScanner{
+					HomeDir: home,
+					ExtraCredentialFiles: []config.CredentialFile{
+						{Path: tokenFile, Label: "Corp internal token"},
+						{Path: tokenFile, Label: "Corp internal token (duplicate)"},
+					},
+				}
+			},
+			setup: func(t *testing.T, home string) string {
+				tokenFile := filepath.Join(home, "corp_token")
+				if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
+					t.Fatalf("create token file: %v", err)
+				}
+				clearHighRiskEnv(t)
+				return tokenFile
+			},
+		},
 	}
 
-	s := &scan.APIKeyScanner{
-		HomeDir:      t.TempDir(),
-		ExtraEnvKeys: []string{key},
-	}
-	result := s.Scan()
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			home := t.TempDir()
+			resource := tc.setup(t, home)
+			s := tc.makeScanner(home)
+			result := s.Scan()
 
-	count := 0
-	for _, f := range result.Findings {
-		if f.Resource == key {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Errorf("expected exactly 1 finding for %q (no duplicate), got %d", key, count)
+			count := 0
+			for _, f := range result.Findings {
+				if f.Resource == resource {
+					count++
+				}
+			}
+			if count != 1 {
+				t.Errorf("expected exactly 1 finding for %q (no duplicate), got %d", resource, count)
+			}
+		})
 	}
 }
 
 func TestAPIKeyScanner_ExtraCredentialFiles_Detected(t *testing.T) {
 	home := t.TempDir()
-	// Create the extra credential file.
 	tokenFile := filepath.Join(home, "corp_token")
 	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
 		t.Fatalf("create token file: %v", err)
 	}
-	// Clear built-in env keys to isolate.
-	for k := range scan.HighRiskEnvKeys {
-		t.Setenv(k, "")
-	}
+	clearHighRiskEnv(t)
 
 	s := &scan.APIKeyScanner{
 		HomeDir: home,
@@ -247,7 +285,6 @@ func TestAPIKeyScanner_ExtraCredentialFiles_Detected(t *testing.T) {
 
 func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 	home := t.TempDir()
-	// Create ~/.corp/token
 	corpDir := filepath.Join(home, ".corp")
 	if err := os.MkdirAll(corpDir, 0o700); err != nil {
 		t.Fatalf("mkdir: %v", err)
@@ -256,9 +293,7 @@ func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	for k := range scan.HighRiskEnvKeys {
-		t.Setenv(k, "")
-	}
+	clearHighRiskEnv(t)
 
 	s := &scan.APIKeyScanner{
 		HomeDir: home,
@@ -269,60 +304,4 @@ func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 	result := s.Scan()
 
 	assertResource(t, result.Findings, tokenFile)
-}
-
-func TestAPIKeyScanner_ExtraEnvKeys_DuplicateInExtrasList(t *testing.T) {
-	// Same key listed twice in ExtraEnvKeys must produce exactly one finding.
-	const key = "CORP_INTERNAL_TOKEN"
-	t.Setenv(key, "secret-value")
-	for k := range scan.HighRiskEnvKeys {
-		t.Setenv(k, "")
-	}
-
-	s := &scan.APIKeyScanner{
-		HomeDir:      t.TempDir(),
-		ExtraEnvKeys: []string{key, key}, // deliberate duplicate
-	}
-	result := s.Scan()
-
-	count := 0
-	for _, f := range result.Findings {
-		if f.Resource == key {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Errorf("expected exactly 1 finding for duplicate extra key %q, got %d", key, count)
-	}
-}
-
-func TestAPIKeyScanner_ExtraCredentialFiles_DuplicateInExtrasList(t *testing.T) {
-	// Same path listed twice in ExtraCredentialFiles must produce exactly one finding.
-	home := t.TempDir()
-	tokenFile := filepath.Join(home, "corp_token")
-	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
-		t.Fatalf("create token file: %v", err)
-	}
-	for k := range scan.HighRiskEnvKeys {
-		t.Setenv(k, "")
-	}
-
-	s := &scan.APIKeyScanner{
-		HomeDir: home,
-		ExtraCredentialFiles: []config.CredentialFile{
-			{Path: tokenFile, Label: "Corp internal token"},
-			{Path: tokenFile, Label: "Corp internal token (duplicate)"}, // deliberate duplicate
-		},
-	}
-	result := s.Scan()
-
-	count := 0
-	for _, f := range result.Findings {
-		if f.Resource == tokenFile {
-			count++
-		}
-	}
-	if count != 1 {
-		t.Errorf("expected exactly 1 finding for duplicate extra cred file %q, got %d", tokenFile, count)
-	}
 }

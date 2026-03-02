@@ -171,60 +171,59 @@ func writeConfigFile(t *testing.T, content string) string {
 	return f.Name()
 }
 
-func TestRootCmd_ConfigFailOn_UsedWhenFlagAbsent(t *testing.T) {
-	// Config sets fail_on: low. A LOW finding should trigger CI.
-	cfgPath := writeConfigFile(t, `fail_on: low`)
-	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
-
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityLow) },
-	)
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag
-	err := cmd.Execute()
-	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Errorf("expected ErrCIThresholdExceeded (config fail_on=low, finding=LOW), got: %v", err)
+// TestRootCmd_FailOnPrecedence verifies the three-level fail_on precedence:
+// CLI flag → config fail_on → built-in default "high".
+// All cases use AGENTSCAN_CONFIG so no real developer config is picked up.
+func TestRootCmd_FailOnPrecedence(t *testing.T) {
+	cases := []struct {
+		name          string
+		configContent string          // YAML written to AGENTSCAN_CONFIG
+		args          []string        // args to pass (may include --fail-on)
+		findingSev    models.Severity // severity produced by the stub runner
+		wantExceed    bool
+	}{
+		{
+			name:          "config fail_on used when flag absent",
+			configContent: `fail_on: low`,
+			args:          []string{"--ci"},
+			findingSev:    models.SeverityLow,
+			wantExceed:    true, // low threshold → LOW finding triggers CI
+		},
+		{
+			name:          "explicit flag overrides config fail_on",
+			configContent: `fail_on: low`,
+			args:          []string{"--ci", "--fail-on", "high"},
+			findingSev:    models.SeverityLow,
+			wantExceed:    false, // high threshold → LOW finding does NOT trigger
+		},
+		{
+			name:          "built-in default high when no config and no flag",
+			configContent: ``, // no fail_on set
+			args:          []string{"--ci"},
+			findingSev:    models.SeverityModerate,
+			wantExceed:    false, // default high → MODERATE does NOT trigger
+		},
 	}
-}
 
-func TestRootCmd_FlagOverridesConfigFailOn(t *testing.T) {
-	// Config sets fail_on: low, but --fail-on high is passed explicitly.
-	// A LOW finding should NOT trigger CI (high threshold, low finding).
-	cfgPath := writeConfigFile(t, `fail_on: low`)
-	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfgPath := writeConfigFile(t, tc.configContent)
+			t.Setenv("AGENTSCAN_CONFIG", cfgPath)
 
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityLow) },
-	)
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "high"}) // explicit flag wins
-	err := cmd.Execute()
-	if errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Error("flag --fail-on high should override config fail_on: low; CI should not trigger for LOW finding")
-	}
-}
-
-func TestRootCmd_BuiltinDefaultFailOn_WhenNoConfigAndNoFlag(t *testing.T) {
-	// No config file, no --fail-on flag: built-in default is "high".
-	// A MODERATE finding should NOT trigger CI.
-	// Use an empty config (no fail_on set) to avoid picking up any real developer config.
-	emptyConfig := writeConfigFile(t, ``) // no fail_on set
-	t.Setenv("AGENTSCAN_CONFIG", emptyConfig)
-
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityModerate) },
-	)
-	var buf bytes.Buffer
-	cmd.SetOut(&buf)
-	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag, empty config → default "high"
-	err := cmd.Execute()
-	if errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Error("built-in default is 'high'; MODERATE finding should not trigger CI")
+			sev := tc.findingSev
+			cmd := cli.NewRootCmdWithRunner(
+				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+				func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(sev) },
+			)
+			var buf bytes.Buffer
+			cmd.SetOut(&buf)
+			cmd.SetArgs(tc.args)
+			err := cmd.Execute()
+			exceeded := errors.Is(err, cli.ErrCIThresholdExceeded)
+			if exceeded != tc.wantExceed {
+				t.Errorf("CI exceeded = %v; want %v (err: %v)", exceeded, tc.wantExceed, err)
+			}
+		})
 	}
 }
 

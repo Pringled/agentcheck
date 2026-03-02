@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/Pringled/agentscan/internal/fsutil"
+	"github.com/Pringled/agentscan/internal/models"
 )
 
 // Source describes where a Config was loaded from.
@@ -73,20 +75,13 @@ type CredentialFile struct {
 
 // ToolCheck describes a single CLI tool check: run Cmd and produce a finding on rc==0.
 // Cmd, Resource, and Description are required fields (validated on load).
-// Severity is optional; if omitted the scanner defaults to MODERATE. Invalid values are rejected.
+// Severity is optional; if omitted the scanner defaults to MODERATE.
+// Invalid severity values are rejected on load.
 type ToolCheck struct {
 	Cmd         []string `yaml:"cmd"`
 	Resource    string   `yaml:"resource"`
 	Severity    string   `yaml:"severity"`
 	Description string   `yaml:"description"`
-}
-
-// validSeverities is the set of accepted severity values in config.
-var validSeverities = map[string]bool{
-	"low":      true,
-	"moderate": true,
-	"high":     true,
-	"critical": true,
 }
 
 // Load searches for a config file and parses it. It checks, in order:
@@ -118,7 +113,7 @@ func LoadWithEnv(
 	// 2. .agentscan.yaml in the current working directory. NOT a trusted source for tool execution.
 	if cwd, err := getwd(); err == nil {
 		p := filepath.Join(cwd, ".agentscan.yaml")
-		if fileExists(p) {
+		if fsutil.Exists(p) {
 			cfg, err := LoadFrom(p)
 			if err != nil {
 				return LoadResult{}, err
@@ -130,7 +125,7 @@ func LoadWithEnv(
 	// 3. .agentscan.yaml in the user's home directory. Trusted source.
 	if home, err := userHomeDir(); err == nil {
 		p := filepath.Join(home, ".agentscan.yaml")
-		if fileExists(p) {
+		if fsutil.Exists(p) {
 			cfg, err := LoadFrom(p)
 			if err != nil {
 				return LoadResult{}, err
@@ -169,8 +164,10 @@ func LoadFrom(path string) (Config, error) {
 
 // validate checks semantic constraints on a loaded Config.
 func validate(cfg Config, path string) error {
-	if cfg.FailOn != "" && !validSeverities[strings.ToLower(cfg.FailOn)] {
-		return fmt.Errorf("agentscan: config %q: fail_on must be one of low|moderate|high|critical, got %q", path, cfg.FailOn)
+	if cfg.FailOn != "" {
+		if _, err := models.ParseSeverity(cfg.FailOn); err != nil {
+			return fmt.Errorf("agentscan: config %q: fail_on must be one of low|moderate|high|critical, got %q", path, cfg.FailOn)
+		}
 	}
 	for i, tc := range cfg.ExtraToolChecks {
 		if len(tc.Cmd) == 0 {
@@ -182,15 +179,11 @@ func validate(cfg Config, path string) error {
 		if tc.Description == "" {
 			return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: description is required", path, i)
 		}
-		if tc.Severity != "" && !validSeverities[strings.ToLower(tc.Severity)] {
-			return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: severity must be one of low|moderate|high|critical, got %q", path, i, tc.Severity)
+		if tc.Severity != "" {
+			if _, err := models.ParseSeverity(tc.Severity); err != nil {
+				return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: severity must be one of low|moderate|high|critical, got %q", path, i, tc.Severity)
+			}
 		}
 	}
 	return nil
-}
-
-// fileExists reports whether path exists (file or directory).
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }

@@ -7,26 +7,21 @@ import (
 	"sort"
 
 	"github.com/Pringled/agentscan/internal/config"
+	"github.com/Pringled/agentscan/internal/fsutil"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-// credentialFile pairs a path (supporting ~ expansion) with a human-readable label.
-type credentialFile struct {
-	path  string
-	label string
-}
-
 // credentialFiles is the list of credential files/dirs to check.
-var credentialFiles = []credentialFile{
-	{"~/.config/gcloud/", "GCP application default credentials"},
-	{"~/.aws/credentials", "AWS credentials file"},
-	{"~/.netrc", "netrc credentials (may contain API tokens)"},
-	{"~/.npmrc", "npm registry credentials (enables package publishing)"},
-	{"~/.pypirc", "PyPI credentials (enables package publishing)"},
-	{"~/.gem/credentials", "RubyGems credentials (enables package publishing)"},
-	{"~/.config/heroku/netrc", "Heroku CLI credentials"},
-	{"~/.fly/config.yml", "Fly.io CLI credentials"},
-	{"~/.config/gh/hosts.yml", "GitHub CLI credentials"},
+var credentialFiles = []config.CredentialFile{
+	{Path: "~/.config/gcloud/", Label: "GCP application default credentials"},
+	{Path: "~/.aws/credentials", Label: "AWS credentials file"},
+	{Path: "~/.netrc", Label: "netrc credentials (may contain API tokens)"},
+	{Path: "~/.npmrc", Label: "npm registry credentials (enables package publishing)"},
+	{Path: "~/.pypirc", Label: "PyPI credentials (enables package publishing)"},
+	{Path: "~/.gem/credentials", Label: "RubyGems credentials (enables package publishing)"},
+	{Path: "~/.config/heroku/netrc", Label: "Heroku CLI credentials"},
+	{Path: "~/.fly/config.yml", Label: "Fly.io CLI credentials"},
+	{Path: "~/.config/gh/hosts.yml", Label: "GitHub CLI credentials"},
 }
 
 // APIKeyScanner scans for high-risk API keys in environment variables and credential config files.
@@ -125,16 +120,16 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 	// scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()
 	for _, cf := range credentialFiles {
-		if homeDir == "" && len(cf.path) > 0 && cf.path[0] == '~' {
+		if homeDir == "" && len(cf.Path) > 0 && cf.Path[0] == '~' {
 			continue
 		}
-		expanded := expandHome(cf.path, homeDir)
-		if fileExists(expanded) {
+		expanded := expandHome(cf.Path, homeDir)
+		if fsutil.Exists(expanded) {
 			findings = append(findings, models.Finding{
 				Scanner:     "api_keys",
 				Resource:    expanded, // path only, never file contents
 				Severity:    models.SeverityModerate,
-				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.label, expanded),
+				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.Label, expanded),
 			})
 		}
 	}
@@ -151,7 +146,7 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 			continue // duplicate path in extras list
 		}
 		seenExtraPath[expanded] = true
-		if fileExists(expanded) {
+		if fsutil.Exists(expanded) {
 			findings = append(findings, models.Finding{
 				Scanner:     "api_keys",
 				Resource:    expanded, // path only, never file contents
@@ -197,10 +192,4 @@ func expandHome(path, homeDir string) string {
 		return filepath.Join(homeDir, path[1:])
 	}
 	return path
-}
-
-// fileExists reports whether path exists (file or directory).
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
 }
