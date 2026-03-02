@@ -89,12 +89,11 @@ alias cursor='agentscan && cursor'
 
 ## CI/CD Integration
 
-Block a pipeline if the environment is too permissive:
+Block a pipeline if findings exceed a threshold:
 
 ```bash
 agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
 agentscan --ci --fail-on moderate     # fail on MODERATE and above
-agentscan --ci --fail-on critical     # fail only on CRITICAL
 ```
 
 Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `UNCERTAIN` findings never trigger failure.
@@ -129,7 +128,9 @@ agentscan --markdown   # paste into GitHub issues or PRs
     "scanners_total": 5,
     "scanners_skipped": 0
   },
-  "scan_results": []
+  "scan_results": [
+    // ... array of findings
+  ]
 }
 ```
 
@@ -165,17 +166,19 @@ extra_tool_checks:
     description: "An AI agent running in this shell has access to mycli."
 ```
 
-Config is resolved in this order (first found wins):
+CLI flags always take precedence over config values.
+
+<details>
+<summary>Config resolution order and security notes</summary>
+<br>
+
+**Resolution order (first found wins):**
 
 1. `$AGENTSCAN_CONFIG` environment variable
 2. `.agentscan.yaml` in the current working directory
 3. `~/.agentscan.yaml` in the home directory
 
-CLI flags always take precedence over config values.
-
-<details>
-<summary>Security note — trusted vs. untrusted config sources</summary>
-<br>
+**Trusted vs. untrusted sources:**
 
 `$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are **trusted** sources — you placed them there.
 
@@ -192,16 +195,14 @@ A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not
 # Homebrew
 brew install Pringled/tap/agentscan
 
-# Download binary
-# Grab the latest release from https://github.com/Pringled/agentscan/releases
+# or download a binary from https://github.com/Pringled/agentscan/releases
 
 # Build from source
 git clone https://github.com/Pringled/agentscan.git
 cd agentscan
 go build -o agentscan ./cmd/agentscan
-```
 
-```bash
+# Verify
 agentscan version
 ```
 
