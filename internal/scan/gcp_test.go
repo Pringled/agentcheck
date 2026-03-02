@@ -109,46 +109,52 @@ func TestGCPScanner_NoDefaultProject(t *testing.T) {
 	}
 }
 
-func TestGCPScanner_OwnerRole(t *testing.T) {
-	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
-	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
-		{Role: "roles/owner", Members: []string{"user:test@example.com"}},
-	})
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
-	result := s.Scan()
-
-	if result.Skipped {
-		t.Error("expected skipped=false for authenticated user with roles")
+func TestGCPScanner_RoleFindings(t *testing.T) {
+	cases := []struct {
+		name         string
+		role         string
+		wantResource string
+		wantSeverity models.Severity
+	}{
+		{
+			name:         "owner",
+			role:         "roles/owner",
+			wantResource: "roles/owner",
+			wantSeverity: models.SeverityHigh,
+		},
+		{
+			name:         "editor",
+			role:         "roles/editor",
+			wantResource: "roles/editor",
+		},
+		{
+			name:         "billing.admin",
+			role:         "roles/billing.admin",
+			wantResource: "roles/billing.admin",
+		},
 	}
-	assertResource(t, result.Findings, "roles/owner")
-	for _, f := range result.Findings {
-		if f.Resource == "roles/owner" && f.Severity != models.SeverityHigh {
-			t.Errorf("roles/owner severity = %v; want HIGH", f.Severity)
-		}
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+				{Role: tc.role, Members: []string{"user:test@example.com"}},
+			})
+			s := scan.NewGCPScanner()
+			s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+			result := s.Scan()
+			if result.Skipped {
+				t.Error("expected skipped=false for authenticated user with roles")
+			}
+			assertResource(t, result.Findings, tc.wantResource)
+			if tc.wantSeverity != "" {
+				for _, f := range result.Findings {
+					if f.Resource == tc.wantResource && f.Severity != tc.wantSeverity {
+						t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
+					}
+				}
+			}
+		})
 	}
-}
-
-func TestGCPScanner_EditorRole(t *testing.T) {
-	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
-	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
-		{Role: "roles/editor", Members: []string{"user:test@example.com"}},
-	})
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
-	result := s.Scan()
-	assertResource(t, result.Findings, "roles/editor")
-}
-
-func TestGCPScanner_BillingAdmin(t *testing.T) {
-	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
-	iamPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
-		{Role: "roles/billing.admin", Members: []string{"user:test@example.com"}},
-	})
-	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
-	result := s.Scan()
-	assertResource(t, result.Findings, "roles/billing.admin")
 }
 
 func TestGCPScanner_NoHighRiskRole(t *testing.T) {

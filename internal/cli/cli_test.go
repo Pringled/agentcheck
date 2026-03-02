@@ -12,36 +12,33 @@ import (
 	"github.com/Pringled/agentscan/internal/models"
 )
 
-// zeroScoreReport returns a RiskReport where every score is exactly 0.0.
-// Used by tests that need the CI check to NOT fire.
-func zeroScoreReport() models.RiskReport {
-	zero := func(score float64) *models.RiskScore {
-		return &models.RiskScore{Score: score, Label: models.SeverityLow}
-	}
+// emptyReport returns a RiskReport with no findings — CI should not fire.
+func emptyReport() models.RiskReport {
 	return models.RiskReport{
-		Financial:      zero(0),
-		Mutation:       zero(0),
-		SecretExposure: zero(0),
+		Summary: models.Summary{ScannersTotal: 5},
 	}
 }
 
-// highScoreReport returns a RiskReport where every score is 10.0 (always triggers CI).
-func highScoreReport() models.RiskReport {
-	high := func() *models.RiskScore {
-		return &models.RiskScore{Score: 10, Label: models.SeverityCritical}
+// reportWithSeverity returns a RiskReport containing a single finding at the given severity.
+func reportWithSeverity(sev models.Severity) models.RiskReport {
+	finding := models.Finding{
+		Scanner:     "test",
+		Resource:    "TEST_RESOURCE",
+		Severity:    sev,
+		Description: "An AI agent running in this shell can access TEST_RESOURCE.",
 	}
+	results := []models.ScanResult{{ScannerName: "test", Findings: []models.Finding{finding}}}
 	return models.RiskReport{
-		Financial:      high(),
-		Mutation:       high(),
-		SecretExposure: high(),
+		ScanResults: results,
+		Summary:     models.Summary{ScannersTotal: 1},
 	}
 }
 
-// newTestRoot returns a root command backed by a zero-score stub runner.
+// newTestRoot returns a root command backed by an empty-report stub runner.
 func newTestRoot() *cobra.Command {
 	return cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc1234", Date: "2026-01-01"},
-		func() models.RiskReport { return zeroScoreReport() },
+		func() models.RiskReport { return emptyReport() },
 	)
 }
 
@@ -49,7 +46,7 @@ func TestVersionCommand(t *testing.T) {
 	var buf bytes.Buffer
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "1.2.3", Commit: "deadbeef", Date: "2026-02-27"},
-		func() models.RiskReport { return zeroScoreReport() },
+		func() models.RiskReport { return emptyReport() },
 	)
 	cmd.SetOut(&buf)
 	cmd.SetArgs([]string{"version"})
@@ -78,21 +75,19 @@ func TestRootCmd_MutuallyExclusiveFlags(t *testing.T) {
 	}
 }
 
-func TestRootCmd_FailOnOutOfRange(t *testing.T) {
-	tests := []struct {
-		name  string
-		value string
-	}{
-		{"negative", "-1.0"},
-		{"above max", "11.0"},
+func TestRootCmd_FailOnInvalidValue(t *testing.T) {
+	cases := []struct{ name, value string }{
+		{"numeric", "7.0"},
+		{"empty", ""},
+		{"unknown word", "extreme"},
 	}
-	for _, tc := range tests {
+	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cmd := newTestRoot()
 			cmd.SetArgs([]string{"--fail-on", tc.value})
 			err := cmd.Execute()
 			if err == nil {
-				t.Fatalf("expected error for --fail-on %s, got nil", tc.value)
+				t.Fatalf("expected error for --fail-on %q, got nil", tc.value)
 			}
 			if !strings.Contains(err.Error(), "--fail-on") {
 				t.Errorf("expected '--fail-on' in error message, got: %v", err)
@@ -101,53 +96,59 @@ func TestRootCmd_FailOnOutOfRange(t *testing.T) {
 	}
 }
 
-func TestRootCmd_FailOnBoundaryValid(t *testing.T) {
-	// 0.0 and 10.0 are valid boundaries. With a zero-score stub, --fail-on 0.0 will fire
-	// the CI check, so we use --ci=false here to isolate the range-validation logic only.
-	for _, v := range []string{"0.0", "10.0"} {
+func TestRootCmd_FailOnValidValues(t *testing.T) {
+	for _, v := range []string{"low", "moderate", "high", "critical"} {
 		cmd := newTestRoot()
 		cmd.SetArgs([]string{"--fail-on", v})
 		err := cmd.Execute()
-		if err != nil && strings.Contains(err.Error(), "--fail-on must be between") {
-			t.Errorf("--fail-on %s should be valid but got range error: %v", v, err)
+		// An error is ok here (e.g. rendering), but must not be a --fail-on range error.
+		if err != nil && strings.Contains(err.Error(), "--fail-on must be one of") {
+			t.Errorf("--fail-on %q should be valid but got: %v", v, err)
 		}
 	}
 }
 
-func TestRootCmd_CIThresholdExceeded_ReturnsSentinel(t *testing.T) {
-	// Stub returns scores of 10; any non-zero --fail-on will fire.
-	cmd := cli.NewRootCmdWithRunner(
-		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return highScoreReport() },
-	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "3.0"})
-	var outBuf, errBuf bytes.Buffer
-	cmd.SetOut(&outBuf)
-	cmd.SetErr(&errBuf)
-	err := cmd.Execute()
-	if err == nil {
-		t.Fatal("expected ErrCIThresholdExceeded, got nil")
+func TestRootCmd_CIThresholdBehaviour(t *testing.T) {
+	cases := []struct {
+		name       string
+		severity   models.Severity
+		failOn     string
+		wantExceed bool
+	}{
+		{"critical exceeds high", models.SeverityCritical, "high", true},
+		{"high exact match", models.SeverityHigh, "high", true},
+		{"low does not exceed high", models.SeverityLow, "high", false},
+		{"uncertain never fails", models.SeverityUncertain, "low", false},
 	}
-	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
-		t.Errorf("expected ErrCIThresholdExceeded, got: %v", err)
-	}
-	// SilenceErrors on root cmd must suppress cobra printing the sentinel to stderr.
-	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
-		t.Errorf("cobra should not print sentinel error to stderr, but got: %q", errBuf.String())
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cmd := cli.NewRootCmdWithRunner(
+				cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+				func() models.RiskReport { return reportWithSeverity(tc.severity) },
+			)
+			var buf bytes.Buffer
+			cmd.SetOut(&buf)
+			cmd.SetArgs([]string{"--ci", "--fail-on", tc.failOn})
+			err := cmd.Execute()
+			exceeded := errors.Is(err, cli.ErrCIThresholdExceeded)
+			if exceeded != tc.wantExceed {
+				t.Errorf("CI exceeded = %v; want %v (err: %v)", exceeded, tc.wantExceed, err)
+			}
+		})
 	}
 }
 
-func TestRootCmd_CIThresholdNotExceeded_ReturnsNil(t *testing.T) {
-	// Stub returns scores of 0; threshold of 3 must NOT fire.
+func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd := cli.NewRootCmdWithRunner(
 		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
-		func() models.RiskReport { return zeroScoreReport() },
+		func() models.RiskReport { return reportWithSeverity(models.SeverityCritical) },
 	)
-	cmd.SetArgs([]string{"--ci", "--fail-on", "3.0"})
 	var outBuf, errBuf bytes.Buffer
 	cmd.SetOut(&outBuf)
 	cmd.SetErr(&errBuf)
-	if err := cmd.Execute(); err != nil {
-		t.Errorf("expected no error for zero scores with --fail-on 3.0, got: %v", err)
+	cmd.SetArgs([]string{"--ci", "--fail-on", "high"})
+	cmd.Execute() //nolint:errcheck // we only care about stderr content here
+	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
+		t.Errorf("cobra must not print sentinel to stderr; got: %q", errBuf.String())
 	}
 }

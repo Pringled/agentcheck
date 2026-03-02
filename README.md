@@ -34,13 +34,11 @@
                                                has an active HashiCorp Vault token
                                                and may be able to read secrets.
 
-╭──────────────────────── Risk Summary ────────────────────────╮
-│ Financial        10.0 / 10  [CRITICAL]                       │
-│ Mutation         10.0 / 10  [CRITICAL]                       │
-│ Secret Exposure   4.0 / 10  [MODERATE]                       │
-│                                                              │
-│ Action required: reduce privileges before running AI agents. │
-╰──────────────────────────────────────────────────────────────╯
+╭──────────────── Summary ────────────────╮
+│ 2 critical · 4 high · 1 moderate · 1 low │
+│                                          │
+│ 5 scanners run                           │
+╰──────────────────────────────────────────╯
 ```
 
 `agentscan` scans your shell environment in seconds and tells you exactly what
@@ -83,15 +81,11 @@ Now every agent session starts with a 3-second scan.
 
 Missing tools (e.g. no `gcloud` installed) are shown as SKIPPED, not errors.
 
-## Risk Scores
+## Severity Levels
 
-Every scan produces three independent 0–10 scores:
-
-- **Financial**: keys and roles with spending power
-- **Mutation**: permissions to modify infrastructure or data
-- **Secret Exposure**: credentials accessible to the agent
-
-Each maps to LOW / MODERATE / HIGH / CRITICAL.
+Every finding is tagged with one severity: `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`.
+The summary counts how many confirmed findings fall into each bucket.
+`UNCERTAIN` findings (incomplete checks) are counted separately and never trigger CI failure.
 
 ## Output Formats
 
@@ -101,22 +95,50 @@ agentscan --json       # machine-readable JSON
 agentscan --markdown   # paste into GitHub issues or PRs
 ```
 
+### JSON output contract
+
+```json
+{
+  "summary": {
+    "critical": 2,
+    "high": 4,
+    "moderate": 1,
+    "low": 1,
+    "uncertain": 0,
+    "confirmed_total": 8,
+    "scanners_total": 5,
+    "scanners_skipped": 0
+  },
+  "scan_results": []
+}
+```
+
+`confirmed_total` is the sum of critical + high + moderate + low. `uncertain` findings
+are excluded from `confirmed_total` because they represent incomplete checks, not
+confirmed risks.
+
 ## CI/CD Integration
 
 Block a pipeline if the environment is too permissive:
 
 ```bash
-agentscan --ci                  # fail if any score ≥ 3 (MODERATE)
-agentscan --ci --fail-on 6      # fail only at HIGH or above
+agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
+agentscan --ci --fail-on moderate     # fail on MODERATE, HIGH, or CRITICAL
+agentscan --ci --fail-on critical     # fail only on CRITICAL
 ```
 
-Exit code `1` when threshold is met, `0` otherwise.
+`--fail-on` accepts `low`, `moderate`, `high`, or `critical` (case-insensitive).
+Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise.
+`UNCERTAIN` findings never trigger a failure regardless of `--fail-on`.
 
 ```yaml
 # GitHub Actions
 - name: agentscan preflight
   run: agentscan --ci
 ```
+
+<!-- TODO: support reading --fail-on threshold from a config file (e.g. .agentscan.yaml)
+     so teams can standardize thresholds without repeating flags in every pipeline. -->
 
 ## Privacy & Security
 

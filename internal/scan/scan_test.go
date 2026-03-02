@@ -152,3 +152,68 @@ func TestRunAll_MultipleScannersAllReturnResults(t *testing.T) {
 		t.Errorf("len(results) = %d; want 3", len(results))
 	}
 }
+
+func f(sev models.Severity) models.Finding {
+	return models.Finding{
+		Scanner:     "test",
+		Resource:    "res",
+		Severity:    sev,
+		Description: "An AI agent running in this shell can access res.",
+	}
+}
+
+func result(findings ...models.Finding) models.ScanResult {
+	return models.ScanResult{ScannerName: "test", Findings: findings}
+}
+
+func skippedResult(name string) models.ScanResult {
+	reason := "binary not found"
+	return models.ScanResult{ScannerName: name, Skipped: true, SkipReason: &reason}
+}
+
+func TestSummarise(t *testing.T) {
+	cases := []struct {
+		name  string
+		input []models.ScanResult
+		want  models.Summary
+	}{
+		{
+			name:  "nil input",
+			input: nil,
+			want:  models.Summary{},
+		},
+		{
+			name:  "mixed severities",
+			input: []models.ScanResult{result(f(models.SeverityCritical), f(models.SeverityHigh), f(models.SeverityModerate), f(models.SeverityLow))},
+			want:  models.Summary{Critical: 1, High: 1, Moderate: 1, Low: 1, ConfirmedTotal: 4, ScannersTotal: 1},
+		},
+		{
+			name:  "uncertain excluded from confirmed total",
+			input: []models.ScanResult{result(f(models.SeverityUncertain), f(models.SeverityHigh))},
+			want:  models.Summary{High: 1, Uncertain: 1, ConfirmedTotal: 1, ScannersTotal: 1},
+		},
+		{
+			name:  "all uncertain gives confirmed total zero",
+			input: []models.ScanResult{result(f(models.SeverityUncertain), f(models.SeverityUncertain))},
+			want:  models.Summary{Uncertain: 2, ConfirmedTotal: 0, ScannersTotal: 1},
+		},
+		{
+			name:  "skipped scanners counted separately",
+			input: []models.ScanResult{result(f(models.SeverityHigh)), skippedResult("aws"), skippedResult("gcp")},
+			want:  models.Summary{High: 1, ConfirmedTotal: 1, ScannersTotal: 3, ScannersSkipped: 2},
+		},
+		{
+			name:  "no findings all scanners run",
+			input: []models.ScanResult{result(), result()},
+			want:  models.Summary{ScannersTotal: 2},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := scan.Summarise(tc.input)
+			if got != tc.want {
+				t.Errorf("Summarise() =\n  %+v\nwant\n  %+v", got, tc.want)
+			}
+		})
+	}
+}

@@ -84,7 +84,7 @@ type TableFormatter struct {
 	Width int
 }
 
-// Render prints the scan report as a terminal table followed by a risk score summary.
+// Render prints the scan report as a terminal table followed by a summary panel.
 func (f TableFormatter) Render(report models.RiskReport) {
 	w := f.Out
 	if w == nil {
@@ -113,7 +113,7 @@ func (f TableFormatter) Render(report models.RiskReport) {
 	}
 
 	ew.Fprintln()
-	renderSummaryPanel(w, report)
+	renderSummaryPanel(w, report.Summary)
 }
 
 // renderTable prints findings as an italic centred title, blank line, bold header,
@@ -176,35 +176,44 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 		}
 	}
 
-	// Blank trailing line (matches Rich output).
+	// Blank trailing line.
 	ew.Fprintln()
 }
 
-// renderSummaryPanel prints a Rich-style Panel (rounded border) with the risk scores.
-func renderSummaryPanel(w io.Writer, report models.RiskReport) {
+// renderSummaryPanel prints a panel with severity counts and scanner coverage.
+func renderSummaryPanel(w io.Writer, s models.Summary) {
 	borderStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 
-	// Build panel content lines.
-	var lines []string
-	for _, entry := range []struct {
-		label string
-		score *models.RiskScore
-	}{
-		{"Financial       ", report.Financial},
-		{"Mutation        ", report.Mutation},
-		{"Secret Exposure ", report.SecretExposure},
-	} {
-		if entry.score == nil {
-			lines = append(lines, entry.label+" N/A")
-		} else {
-			colored := severityStyle(entry.score.Label).Render(
-				fmt.Sprintf("[%s]", string(entry.score.Label)),
-			)
-			lines = append(lines, fmt.Sprintf("%s %.1f / 10  %s", entry.label, entry.score.Score, colored))
-		}
+	// Severity count line: only show non-zero counts, coloured by severity.
+	var countParts []string
+	if s.Critical > 0 {
+		countParts = append(countParts, styleCritical.Render(fmt.Sprintf("%d critical", s.Critical)))
 	}
-	lines = append(lines, "")
-	lines = append(lines, recommendation(report))
+	if s.High > 0 {
+		countParts = append(countParts, styleHigh.Render(fmt.Sprintf("%d high", s.High)))
+	}
+	if s.Moderate > 0 {
+		countParts = append(countParts, styleModerate.Render(fmt.Sprintf("%d moderate", s.Moderate)))
+	}
+	if s.Low > 0 {
+		countParts = append(countParts, styleLow.Render(fmt.Sprintf("%d low", s.Low)))
+	}
+	if s.Uncertain > 0 {
+		countParts = append(countParts, styleUncertain.Render(fmt.Sprintf("%d uncertain", s.Uncertain)))
+	}
+
+	countLine := strings.Join(countParts, " · ")
+	if countLine == "" {
+		countLine = styleLow.Render("no findings")
+	}
+
+	skippedSuffix := ""
+	if s.ScannersSkipped > 0 {
+		skippedSuffix = fmt.Sprintf(" · %d skipped", s.ScannersSkipped)
+	}
+	scannerLine := fmt.Sprintf("%d scanners run%s", s.ScannersTotal-s.ScannersSkipped, skippedSuffix)
+
+	lines := []string{countLine, "", scannerLine}
 
 	// Inner width = longest visible line + 2 spaces padding.
 	maxLen := 0
@@ -215,8 +224,8 @@ func renderSummaryPanel(w io.Writer, report models.RiskReport) {
 	}
 	innerWidth := maxLen + 2
 
-	// Top border: ╭── Risk Summary ──╮
-	panelTitle := " Risk Summary "
+	// Top border: ╭── Summary ──╮
+	panelTitle := " Summary "
 	dashCount := innerWidth - lipgloss.Width(panelTitle)
 	if dashCount < 0 {
 		dashCount = 0
@@ -237,24 +246,6 @@ func renderSummaryPanel(w io.Writer, report models.RiskReport) {
 		ew.Fprintln(borderStyle.Render("│") + " " + line + strings.Repeat(" ", padding) + " " + borderStyle.Render("│"))
 	}
 	ew.Fprintln(bottomBorder)
-}
-
-// recommendation returns a one-line recommendation based on the highest risk score.
-func recommendation(report models.RiskReport) string {
-	highest := 0.0
-	for _, s := range []*models.RiskScore{report.Financial, report.Mutation, report.SecretExposure} {
-		if s != nil && s.Score > highest {
-			highest = s.Score
-		}
-	}
-	switch {
-	case highest >= 6.0:
-		return "Action required: reduce privileges before running AI agents."
-	case highest >= 3.0:
-		return "Caution: consider reducing cloud or key exposure before agent sessions."
-	default:
-		return "Environment looks safe for AI agent use."
-	}
 }
 
 // padRight pads or truncates s to exactly n visible characters.

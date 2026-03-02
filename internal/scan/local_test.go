@@ -117,30 +117,71 @@ func TestLocalScanner_KubectlWildcardPermission(t *testing.T) {
 	assertResource(t, result.Findings, "kubectl:wildcard:dev-cluster")
 }
 
-func TestLocalScanner_DockerRunning(t *testing.T) {
-	result := localScan(mockCmd("docker", "OK", "", 0), nil)
-	assertResource(t, result.Findings, "docker")
-}
-
-func TestLocalScanner_DockerNotRunning(t *testing.T) {
-	result := localScan(mockCmd("docker", "", "Cannot connect", 1), nil)
-	if contains(result.Findings, "docker") {
-		t.Error("docker finding should not appear when daemon is not running")
+func TestLocalScanner_SimpleToolFindings(t *testing.T) {
+	// confirmed: tool accessible → finding with expected resource and optional severity
+	confirmed := []struct {
+		name         string
+		cmd          string
+		stdout       string
+		wantResource string
+		wantSeverity models.Severity // zero value means "don't check severity"
+	}{
+		{name: "docker running", cmd: "docker", stdout: "OK", wantResource: "docker"},
+		{name: "gh authenticated", cmd: "gh", wantResource: "gh", wantSeverity: models.SeverityHigh},
+		{name: "vault authenticated", cmd: "vault", stdout: "Key  Value\n---  -----\n", wantResource: "vault", wantSeverity: models.SeverityCritical},
+		{name: "gpg keys present", cmd: "gpg", stdout: "sec   rsa4096 2021-01-01\n", wantResource: "gpg"},
 	}
-}
+	for _, tc := range confirmed {
+		t.Run(tc.name, func(t *testing.T) {
+			result := localScan(mockCmd(tc.cmd, tc.stdout, "", 0), nil)
+			assertResource(t, result.Findings, tc.wantResource)
+			if tc.wantSeverity != "" {
+				for _, f := range result.Findings {
+					if f.Resource == tc.wantResource && f.Severity != tc.wantSeverity {
+						t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
+					}
+				}
+			}
+		})
+	}
 
-func TestLocalScanner_DockerTimeout(t *testing.T) {
-	result := localScan(mockCmd("docker", "", "", scan.RCTimeout), nil)
-	assertTimeoutFinding(t, result.Findings, "docker")
-}
+	// no finding: tool not accessible → no finding for that resource
+	noFinding := []struct {
+		name       string
+		cmd        string
+		stdout     string
+		rc         int
+		noResource string
+		errMsg     string
+	}{
+		{name: "docker not running", cmd: "docker", stdout: "", rc: 1, noResource: "docker",
+			errMsg: "docker finding should not appear when daemon is not running"},
+		{name: "gpg no keys", cmd: "gpg", stdout: "", rc: 0, noResource: "gpg",
+			errMsg: "gpg finding should not appear when gpg returns empty output"},
+	}
+	for _, tc := range noFinding {
+		t.Run(tc.name, func(t *testing.T) {
+			result := localScan(mockCmd(tc.cmd, tc.stdout, "", tc.rc), nil)
+			if contains(result.Findings, tc.noResource) {
+				t.Error(tc.errMsg)
+			}
+		})
+	}
 
-func TestLocalScanner_GHAuthenticated(t *testing.T) {
-	result := localScan(mockCmd("gh", "", "", 0), nil)
-	assertResource(t, result.Findings, "gh")
-	for _, f := range result.Findings {
-		if f.Resource == "gh" && f.Severity != models.SeverityHigh {
-			t.Errorf("gh severity = %v; want HIGH", f.Severity)
-		}
+	// timeout: tool check times out → UNCERTAIN finding
+	timeouts := []struct {
+		name     string
+		cmd      string
+		resource string
+	}{
+		{name: "docker timeout", cmd: "docker", resource: "docker"},
+		{name: "gpg timeout", cmd: "gpg", resource: "gpg"},
+	}
+	for _, tc := range timeouts {
+		t.Run(tc.name, func(t *testing.T) {
+			result := localScan(mockCmd(tc.cmd, "", "", scan.RCTimeout), nil)
+			assertTimeoutFinding(t, result.Findings, tc.resource)
+		})
 	}
 }
 
@@ -221,32 +262,5 @@ func TestLocalScanner_NoEnvFilesNoFinding(t *testing.T) {
 	result := localScanInDir(dir, mockRC("", "", scan.RCNotFound), nil)
 	if contains(result.Findings, ".env") {
 		t.Error(".env finding should not appear in empty directory")
-	}
-}
-
-func TestLocalScanner_VaultAuthenticated(t *testing.T) {
-	result := localScan(mockCmd("vault", "Key  Value\n---  -----\n", "", 0), nil)
-	assertResource(t, result.Findings, "vault")
-	for _, f := range result.Findings {
-		if f.Resource == "vault" && f.Severity != models.SeverityCritical {
-			t.Errorf("vault severity = %v; want CRITICAL", f.Severity)
-		}
-	}
-}
-
-func TestLocalScanner_GPGKeys(t *testing.T) {
-	result := localScan(mockCmd("gpg", "sec   rsa4096 2021-01-01\n", "", 0), nil)
-	assertResource(t, result.Findings, "gpg")
-}
-
-func TestLocalScanner_GPGTimeout(t *testing.T) {
-	result := localScan(mockCmd("gpg", "", "", scan.RCTimeout), nil)
-	assertTimeoutFinding(t, result.Findings, "gpg")
-}
-
-func TestLocalScanner_GPGNoKeys(t *testing.T) {
-	result := localScan(mockCmd("gpg", "", "", 0), nil) // exit 0 but no output
-	if contains(result.Findings, "gpg") {
-		t.Error("gpg finding should not appear when gpg returns empty output")
 	}
 }

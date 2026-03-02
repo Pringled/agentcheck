@@ -143,10 +143,6 @@ func runScanner(sc Scanner) (result models.ScanResult) {
 	return sc.Scan()
 }
 
-// ---------------------------------------------------------------------------
-// Shared credential data (formerly internal/constants)
-// ---------------------------------------------------------------------------
-
 // K8SProdPatterns is the set of substrings that identify a Kubernetes context as production.
 var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
 
@@ -215,6 +211,42 @@ var HighRiskEnvKeys = map[string]bool{
 	"DATABASE_URL": true,
 	"MONGODB_URI":  true,
 	"REDIS_URL":    true,
+}
+
+// Summarise computes a Summary from a slice of ScanResults.
+// UNCERTAIN findings contribute to the uncertain count but not to findings_total,
+// since they represent incomplete checks rather than confirmed findings.
+func Summarise(results []models.ScanResult) models.Summary {
+	s := models.Summary{
+		ScannersTotal:   len(results),
+		ScannersSkipped: 0,
+	}
+	for _, r := range results {
+		if r.Skipped {
+			s.ScannersSkipped++
+			continue
+		}
+		for _, f := range r.Findings {
+			switch f.Severity {
+			case models.SeverityCritical:
+				s.Critical++
+				s.ConfirmedTotal++
+			case models.SeverityHigh:
+				s.High++
+				s.ConfirmedTotal++
+			case models.SeverityModerate:
+				s.Moderate++
+				s.ConfirmedTotal++
+			case models.SeverityLow:
+				s.Low++
+				s.ConfirmedTotal++
+			case models.SeverityUncertain:
+				s.Uncertain++
+				// not counted in ConfirmedTotal: uncertain = incomplete check, not confirmed finding
+			}
+		}
+	}
+	return s
 }
 
 // skipped returns a skipped ScanResult with the given reason.

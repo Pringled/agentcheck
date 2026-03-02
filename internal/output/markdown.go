@@ -26,14 +26,24 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 
 	sb.WriteString("# agentscan report\n\n")
 
-	// Risk Scores section.
-	sb.WriteString("## Risk Scores\n\n")
-	sb.WriteString("| Dimension | Score | Level |\n")
-	sb.WriteString("|-----------|-------|-------|\n")
-	sb.WriteString(markdownScoreRow("Financial", report.Financial))
-	sb.WriteString(markdownScoreRow("Mutation", report.Mutation))
-	sb.WriteString(markdownScoreRow("Secret Exposure", report.SecretExposure))
+	// Summary section.
+	s := report.Summary
+	sb.WriteString("## Summary\n\n")
+	fmt.Fprintf(&sb, "| Severity | Count |\n")
+	fmt.Fprintf(&sb, "|----------|-------|\n")
+	fmt.Fprintf(&sb, "| Critical | %d |\n", s.Critical)
+	fmt.Fprintf(&sb, "| High | %d |\n", s.High)
+	fmt.Fprintf(&sb, "| Moderate | %d |\n", s.Moderate)
+	fmt.Fprintf(&sb, "| Low | %d |\n", s.Low)
+	if s.Uncertain > 0 {
+		fmt.Fprintf(&sb, "| Uncertain | %d |\n", s.Uncertain)
+	}
 	sb.WriteString("\n")
+	fmt.Fprintf(&sb, "**%d confirmed findings** · %d scanners run", s.ConfirmedTotal, s.ScannersTotal-s.ScannersSkipped)
+	if s.ScannersSkipped > 0 {
+		fmt.Fprintf(&sb, " · %d skipped", s.ScannersSkipped)
+	}
+	sb.WriteString("\n\n")
 
 	// Findings section.
 	sb.WriteString("## Findings\n\n")
@@ -80,14 +90,6 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 	}
 
 	fmt.Fprint(w, sb.String()) //nolint:errcheck // stdout write failure is unrecoverable
-}
-
-// markdownScoreRow returns a single Markdown table row for a risk score.
-func markdownScoreRow(dimension string, score *models.RiskScore) string {
-	if score == nil {
-		return fmt.Sprintf("| %s | N/A | N/A |\n", dimension)
-	}
-	return fmt.Sprintf("| %s | %.1f / 10 | %s |\n", dimension, score.Score, string(score.Label))
 }
 
 // mdEscape escapes pipe characters so they don't break Markdown tables.
