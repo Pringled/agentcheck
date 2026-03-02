@@ -55,7 +55,7 @@
 ╰──────────────────────────────────────────╯
 ```
 
-`agentscan` scans your shell environment in seconds and tells you exactly what an AI agent could do if run right now — cloud IAM, API keys, Kubernetes, local tooling and more. Before you type `claude` or `cursor`, know what you're handing over.
+`agentscan` scans your shell environment in seconds and tells you exactly what an AI agent could do if run right now — cloud IAM, API keys, Kubernetes, local tooling and more. It's read-only, never logs secret values, and completes a full scan in under 3 seconds. Before you type `claude` or `cursor`, know what you're handing over.
 
 ## Quickstart
 
@@ -87,7 +87,25 @@ alias claude='agentscan && claude'
 alias cursor='agentscan && cursor'
 ```
 
-## Output Formats
+## CI/CD Integration
+
+Block a pipeline if the environment is too permissive:
+
+```bash
+agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
+agentscan --ci --fail-on moderate     # fail on MODERATE and above
+agentscan --ci --fail-on critical     # fail only on CRITICAL
+```
+
+Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `UNCERTAIN` findings never trigger failure.
+
+```yaml
+# GitHub Actions
+- name: agentscan preflight
+  run: agentscan --ci
+```
+
+### Output Formats
 
 ```bash
 agentscan              # rich table (default)
@@ -118,24 +136,6 @@ agentscan --markdown   # paste into GitHub issues or PRs
 `confirmed_total` is critical + high + moderate + low. `uncertain` findings are excluded because they represent incomplete checks, not confirmed risks.
 
 </details>
-
-## CI/CD Integration
-
-Block a pipeline if the environment is too permissive:
-
-```bash
-agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
-agentscan --ci --fail-on moderate     # fail on MODERATE and above
-agentscan --ci --fail-on critical     # fail only on CRITICAL
-```
-
-Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `UNCERTAIN` findings never trigger failure.
-
-```yaml
-# GitHub Actions
-- name: agentscan preflight
-  run: agentscan --ci
-```
 
 ## Config File
 
@@ -185,13 +185,6 @@ A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not
 - `fail_on` — to prevent raising the CI failure threshold and suppressing findings
 
 </details>
-
-## Main Features
-
-- **Fast.** Full scan in under 3 seconds via concurrent execution.
-- **Read-only.** Zero writes to disk, environment, or cloud.
-- **No secret values.** Presence-only detection — values never appear in output.
-- **No direct API calls.** Invokes your existing CLI sessions (`gcloud`, `aws`, `az`), which may make calls using your credentials.
 
 ## Install
 
