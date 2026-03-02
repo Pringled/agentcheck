@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/scan"
 )
 
@@ -175,4 +176,97 @@ func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 		}
 	}
 	t.Error("no finding for GITHUB_TOKEN")
+}
+
+func TestAPIKeyScanner_ExtraEnvKeys_Detected(t *testing.T) {
+	const key = "CORP_INTERNAL_TOKEN"
+	t.Setenv(key, "secret-value")
+	// Clear all built-in keys so we only see the extra one.
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir:      t.TempDir(),
+		ExtraEnvKeys: []string{key},
+	}
+	result := s.Scan()
+
+	assertResource(t, result.Findings, key)
+}
+
+func TestAPIKeyScanner_ExtraEnvKeys_NotDuplicated(t *testing.T) {
+	// If an extra key is already in the built-in set, it should not produce two findings.
+	const key = "OPENAI_API_KEY"
+	t.Setenv(key, "sk-test")
+	for k := range scan.HighRiskEnvKeys {
+		if k != key {
+			t.Setenv(k, "")
+		}
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir:      t.TempDir(),
+		ExtraEnvKeys: []string{key},
+	}
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == key {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for %q (no duplicate), got %d", key, count)
+	}
+}
+
+func TestAPIKeyScanner_ExtraCredentialFiles_Detected(t *testing.T) {
+	home := t.TempDir()
+	// Create the extra credential file.
+	tokenFile := filepath.Join(home, "corp_token")
+	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
+		t.Fatalf("create token file: %v", err)
+	}
+	// Clear built-in env keys to isolate.
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir: home,
+		ExtraCredentialFiles: []config.CredentialFile{
+			{Path: tokenFile, Label: "Corp internal token"},
+		},
+	}
+	result := s.Scan()
+
+	assertResource(t, result.Findings, tokenFile)
+}
+
+func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
+	home := t.TempDir()
+	// Create ~/.corp/token
+	corpDir := filepath.Join(home, ".corp")
+	if err := os.MkdirAll(corpDir, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	tokenFile := filepath.Join(corpDir, "token")
+	if err := os.WriteFile(tokenFile, []byte("tok"), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	for k := range scan.HighRiskEnvKeys {
+		t.Setenv(k, "")
+	}
+
+	s := &scan.APIKeyScanner{
+		HomeDir: home,
+		ExtraCredentialFiles: []config.CredentialFile{
+			{Path: "~/.corp/token", Label: "Corp token"},
+		},
+	}
+	result := s.Scan()
+
+	assertResource(t, result.Findings, tokenFile)
 }

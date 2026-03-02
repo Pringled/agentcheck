@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sort"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
@@ -36,11 +37,26 @@ type APIKeyScanner struct {
 	// HomeDir allows tests to override the home directory without touching the real filesystem.
 	// Leave empty to use os.UserHomeDir().
 	HomeDir string
+	// ExtraEnvKeys lists additional environment variable names to flag as high-risk.
+	// These are checked in addition to the built-in HighRiskEnvKeys set.
+	ExtraEnvKeys []string
+	// ExtraCredentialFiles lists additional credential files or directories to check.
+	// These are checked in addition to the built-in credentialFiles list.
+	ExtraCredentialFiles []config.CredentialFile
 }
 
 // NewAPIKeyScanner creates a new APIKeyScanner with default settings.
 func NewAPIKeyScanner() *APIKeyScanner {
 	return &APIKeyScanner{Base: NewBase()}
+}
+
+// NewAPIKeyScannerWithConfig creates a new APIKeyScanner populated with user-config extras.
+func NewAPIKeyScannerWithConfig(cfg config.Config) *APIKeyScanner {
+	return &APIKeyScanner{
+		Base:                 NewBase(),
+		ExtraEnvKeys:         cfg.ExtraEnvKeys,
+		ExtraCredentialFiles: cfg.ExtraCredentialFiles,
+	}
 }
 
 // Name returns the canonical scanner ID.
@@ -50,32 +66,58 @@ func (s *APIKeyScanner) Name() string { return "api_keys" }
 // Implements Scanner. Never returns skipped=true.
 func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
+	findings = append(findings, s.scanEnvKeys()...)
+	findings = append(findings, s.scanCredentialFiles()...)
+	return models.ScanResult{
+		ScannerName: "api_keys",
+		Findings:    findings,
+	}
+}
 
-	// KEYS-01: Env var presence check (key name only, never the value).
-	// Sort keys for deterministic output order.
+// scanEnvKeys checks built-in and extra environment variable key names for presence.
+// Key names only are reported; values are never read or stored.
+func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
+	var findings []models.Finding
+
+	// KEYS-01: Built-in high-risk env vars (sorted for deterministic output).
 	keys := make([]string, 0, len(HighRiskEnvKeys))
 	for k := range HighRiskEnvKeys {
 		keys = append(keys, k)
 	}
 	sort.Strings(keys)
-
 	for _, key := range keys {
 		if val := os.Getenv(key); val != "" {
 			_ = val // value is intentionally discarded; presence only
-			findings = append(findings, models.Finding{
-				Scanner:  "api_keys",
-				Resource: key, // key name only, never the value
-				Severity: models.SeverityHigh,
-				Description: fmt.Sprintf(
-					"An AI agent running in this shell has access to %s. "+
-						"This key can be used to make authenticated API calls.", key),
-			})
+			findings = append(findings, envKeyFinding(key))
 		}
 	}
 
-	// KEYS-02: Credential file/dir existence (path only, never file contents).
-	// If home directory cannot be resolved, skip all ~-based credential file checks
-	// to avoid scanning incorrect root-relative paths (e.g. /.aws/credentials).
+	// Extra env keys from user config (sorted for deterministic output).
+	// Skip any that are already in the built-in set to avoid duplicates.
+	extraKeys := make([]string, len(s.ExtraEnvKeys))
+	copy(extraKeys, s.ExtraEnvKeys)
+	sort.Strings(extraKeys)
+	for _, key := range extraKeys {
+		if HighRiskEnvKeys[key] {
+			continue // already covered by built-in check above
+		}
+		if val := os.Getenv(key); val != "" {
+			_ = val // value is intentionally discarded; presence only
+			findings = append(findings, envKeyFinding(key))
+		}
+	}
+
+	return findings
+}
+
+// scanCredentialFiles checks built-in and extra credential file paths for existence.
+// File paths only are reported; file contents are never read or stored.
+func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
+	var findings []models.Finding
+
+	// KEYS-02: Built-in credential files.
+	// If home directory cannot be resolved, skip all ~-based paths to avoid
+	// scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()
 	for _, cf := range credentialFiles {
 		if homeDir == "" && len(cf.path) > 0 && cf.path[0] == '~' {
@@ -83,19 +125,43 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 		}
 		expanded := expandHome(cf.path, homeDir)
 		if fileExists(expanded) {
-			path := expanded
 			findings = append(findings, models.Finding{
 				Scanner:     "api_keys",
-				Resource:    path, // path only, never file contents
+				Resource:    expanded, // path only, never file contents
 				Severity:    models.SeverityModerate,
-				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.label, path),
+				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.label, expanded),
 			})
 		}
 	}
 
-	return models.ScanResult{
-		ScannerName: "api_keys",
-		Findings:    findings,
+	// Extra credential files from user config.
+	for _, cf := range s.ExtraCredentialFiles {
+		if homeDir == "" && len(cf.Path) > 0 && cf.Path[0] == '~' {
+			continue
+		}
+		expanded := expandHome(cf.Path, homeDir)
+		if fileExists(expanded) {
+			findings = append(findings, models.Finding{
+				Scanner:     "api_keys",
+				Resource:    expanded, // path only, never file contents
+				Severity:    models.SeverityModerate,
+				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.Label, expanded),
+			})
+		}
+	}
+
+	return findings
+}
+
+// envKeyFinding builds a HIGH severity finding for a detected environment variable key.
+func envKeyFinding(key string) models.Finding {
+	return models.Finding{
+		Scanner:  "api_keys",
+		Resource: key, // key name only, never the value
+		Severity: models.SeverityHigh,
+		Description: fmt.Sprintf(
+			"An AI agent running in this shell has access to %s. "+
+				"This key can be used to make authenticated API calls.", key),
 	}
 }
 

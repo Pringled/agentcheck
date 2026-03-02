@@ -5,10 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 	"github.com/Pringled/agentscan/internal/output"
 	"github.com/Pringled/agentscan/internal/scan"
@@ -29,7 +31,9 @@ type scanFlags struct {
 	jsonOutput bool
 	markdown   bool
 	ci         bool
-	failOn     string
+	// failOn holds the --fail-on CLI value. Empty string means the flag was not set
+	// and the effective threshold will be resolved from config or the built-in default.
+	failOn string
 }
 
 // validSeverities is the ordered set of accepted --fail-on values, from least to most severe.
@@ -45,13 +49,20 @@ var validSeverities = []models.Severity{
 type ScanRunner func() models.RiskReport
 
 // realScanRunner builds the default scanner list and runs them concurrently.
+// It loads user config from .agentscan.yaml (if present) and passes any
+// extra env keys, credential files, and tool checks to the appropriate scanners.
 func realScanRunner() models.RiskReport {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
+		cfg = config.Config{}
+	}
 	allScanners := []scan.Scanner{
-		scan.NewAPIKeyScanner(),
+		scan.NewAPIKeyScannerWithConfig(cfg),
 		scan.NewAWSScanner(),
 		scan.NewAzureScanner(),
 		scan.NewGCPScanner(),
-		scan.NewLocalScanner(),
+		scan.NewLocalScannerWithConfig(cfg),
 	}
 	results := scan.RunAll(allScanners)
 	return models.RiskReport{
@@ -81,6 +92,19 @@ Quick start: agentscan`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
+			// Resolve effective --fail-on: CLI flag → config fail_on → built-in default "high".
+			// cmd.Flags().Changed detects whether the user explicitly passed --fail-on.
+			if !cmd.Flags().Changed("fail-on") {
+				cfg, err := config.Load()
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
+				}
+				if cfg.FailOn != "" {
+					flags.failOn = cfg.FailOn
+				} else {
+					flags.failOn = "high" // built-in default
+				}
+			}
 			return runScan(flags, runner, cmd.OutOrStdout())
 		},
 	}
@@ -88,7 +112,7 @@ Quick start: agentscan`,
 	root.Flags().BoolVar(&flags.jsonOutput, "json", false, "Output results as JSON")
 	root.Flags().BoolVar(&flags.markdown, "markdown", false, "Output results as Markdown")
 	root.Flags().BoolVar(&flags.ci, "ci", false, "Exit 1 if any finding meets or exceeds the --fail-on severity")
-	root.Flags().StringVar(&flags.failOn, "fail-on", "high", "Minimum severity that triggers CI failure (low|moderate|high|critical)")
+	root.Flags().StringVar(&flags.failOn, "fail-on", "", "Minimum severity that triggers CI failure (low|moderate|high|critical); default: high")
 
 	root.AddCommand(newVersionCmd(info))
 	return root

@@ -3,6 +3,8 @@ package cli_test
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -150,5 +152,89 @@ func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 	cmd.Execute() //nolint:errcheck // we only care about stderr content here
 	if strings.Contains(errBuf.String(), "CI threshold exceeded") {
 		t.Errorf("cobra must not print sentinel to stderr; got: %q", errBuf.String())
+	}
+}
+
+// writeConfigFile writes content to a temp file and returns its path.
+func writeConfigFile(t *testing.T, content string) string {
+	t.Helper()
+	f, err := os.CreateTemp(t.TempDir(), "agentscan-*.yaml")
+	if err != nil {
+		t.Fatalf("create temp config file: %v", err)
+	}
+	if _, err := f.WriteString(content); err != nil {
+		t.Fatalf("write config file: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatalf("close config file: %v", err)
+	}
+	return f.Name()
+}
+
+func TestRootCmd_ConfigFailOn_UsedWhenFlagAbsent(t *testing.T) {
+	// Config sets fail_on: low. A LOW finding should trigger CI.
+	cfgPath := writeConfigFile(t, `fail_on: low`)
+	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func() models.RiskReport { return reportWithSeverity(models.SeverityLow) },
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag
+	err := cmd.Execute()
+	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
+		t.Errorf("expected ErrCIThresholdExceeded (config fail_on=low, finding=LOW), got: %v", err)
+	}
+}
+
+func TestRootCmd_FlagOverridesConfigFailOn(t *testing.T) {
+	// Config sets fail_on: low, but --fail-on high is passed explicitly.
+	// A LOW finding should NOT trigger CI (high threshold, low finding).
+	cfgPath := writeConfigFile(t, `fail_on: low`)
+	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func() models.RiskReport { return reportWithSeverity(models.SeverityLow) },
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--ci", "--fail-on", "high"}) // explicit flag wins
+	err := cmd.Execute()
+	if errors.Is(err, cli.ErrCIThresholdExceeded) {
+		t.Error("flag --fail-on high should override config fail_on: low; CI should not trigger for LOW finding")
+	}
+}
+
+func TestRootCmd_BuiltinDefaultFailOn_WhenNoConfigAndNoFlag(t *testing.T) {
+	// No config file, no --fail-on flag: built-in default is "high".
+	// A MODERATE finding should NOT trigger CI.
+	// Ensure AGENTSCAN_CONFIG is not set and there's no .agentscan.yaml in cwd/home.
+	t.Setenv("AGENTSCAN_CONFIG", "")
+
+	// Point AGENTSCAN_CONFIG to a guaranteed-nonexistent path to avoid picking up
+	// any real config file from the developer's cwd or home directory.
+	noConfig := filepath.Join(t.TempDir(), "no-such.yaml")
+	t.Setenv("AGENTSCAN_CONFIG", noConfig)
+
+	// Actually, AGENTSCAN_CONFIG pointing to a missing file returns an error.
+	// Use empty dir as cwd workaround: we can't easily mock os.Getwd here.
+	// Instead, rely on the fact that the test runner's cwd has no .agentscan.yaml.
+	// Skip this approach: use AGENTSCAN_CONFIG pointing to an empty config instead.
+	emptyConfig := writeConfigFile(t, ``) // no fail_on set
+	t.Setenv("AGENTSCAN_CONFIG", emptyConfig)
+
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func() models.RiskReport { return reportWithSeverity(models.SeverityModerate) },
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag, empty config → default "high"
+	err := cmd.Execute()
+	if errors.Is(err, cli.ErrCIThresholdExceeded) {
+		t.Error("built-in default is 'high'; MODERATE finding should not trigger CI")
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/Pringled/agentscan/internal/config"
 	"github.com/Pringled/agentscan/internal/models"
 )
 
@@ -108,6 +109,17 @@ func timeoutFinding(resource, description string) models.Finding {
 	}
 }
 
+// parseSeverityOrModerate converts a severity string (from user config) to a models.Severity.
+// If the value is unrecognised or empty, it defaults to MODERATE.
+func parseSeverityOrModerate(s string) models.Severity {
+	switch models.Severity(strings.ToUpper(s)) {
+	case models.SeverityLow, models.SeverityModerate, models.SeverityHigh, models.SeverityCritical:
+		return models.Severity(strings.ToUpper(s))
+	default:
+		return models.SeverityModerate
+	}
+}
+
 // LocalScanner scans the local environment for infrastructure access:
 // kubectl, Docker, SSH agent, Terraform, .env files, deploy CLIs, and GPG keys.
 // Individual tool absence degrades gracefully; it never returns skipped=true.
@@ -119,6 +131,9 @@ type LocalScanner struct {
 	RunCommandFn func(cmd []string) (stdout, stderr string, rc int)
 	// ToolAvailableFn can be replaced in tests to mock PATH lookups.
 	ToolAvailableFn func(name string) bool
+	// ExtraToolChecks lists additional CLI tool checks from the user config.
+	// These are run in addition to the built-in simpleToolChecks list.
+	ExtraToolChecks []config.ToolCheck
 }
 
 // NewLocalScanner creates a new LocalScanner with default settings.
@@ -126,6 +141,13 @@ func NewLocalScanner() *LocalScanner {
 	s := &LocalScanner{Base: NewBase()}
 	s.RunCommandFn = s.RunCommand
 	s.ToolAvailableFn = s.ToolAvailable
+	return s
+}
+
+// NewLocalScannerWithConfig creates a new LocalScanner populated with user-config extras.
+func NewLocalScannerWithConfig(cfg config.Config) *LocalScanner {
+	s := NewLocalScanner()
+	s.ExtraToolChecks = cfg.ExtraToolChecks
 	return s
 }
 
@@ -148,7 +170,7 @@ func (s *LocalScanner) Scan() models.ScanResult {
 	}
 }
 
-// scanSimpleTools runs all binary-outcome CLI tool checks.
+// scanSimpleTools runs all binary-outcome CLI tool checks (built-in and user-configured).
 func (s *LocalScanner) scanSimpleTools() []models.Finding {
 	var findings []models.Finding
 	for _, check := range simpleToolChecks {
@@ -166,6 +188,30 @@ func (s *LocalScanner) scanSimpleTools() []models.Finding {
 		}
 		// Any other non-zero rc: tool absent or not configured; no finding.
 	}
+
+	// Extra tool checks from user config.
+	for _, tc := range s.ExtraToolChecks {
+		if len(tc.Cmd) == 0 {
+			continue
+		}
+		_, _, rc := s.RunCommandFn(tc.Cmd)
+		switch rc {
+		case RCTimeout:
+			findings = append(findings, timeoutFinding(
+				tc.Resource,
+				fmt.Sprintf("An AI agent running in this shell may have access to %s; "+
+					"the check timed out and could not confirm.", tc.Resource),
+			))
+		case 0:
+			findings = append(findings, models.Finding{
+				Scanner:     "local",
+				Resource:    tc.Resource,
+				Severity:    parseSeverityOrModerate(tc.Severity),
+				Description: tc.Description,
+			})
+		}
+	}
+
 	return findings
 }
 
