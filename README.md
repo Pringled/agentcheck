@@ -55,7 +55,7 @@
 ╰──────────────────────────────────────────╯
 ```
 
-`agentscan` scans your shell environment in seconds and tells you exactly what an AI agent could do if run right now — cloud IAM, API keys, Kubernetes, local tooling and more. It's read-only, never logs secret values, and completes a full scan in under 3 seconds. Before you type `claude` or `cursor`, know what you're handing over.
+`agentscan` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
 
 ## Quickstart
 
