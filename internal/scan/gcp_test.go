@@ -34,11 +34,28 @@ func gcpIAMPolicyJSON(bindings []gcpIAMBinding) string {
 	return string(b)
 }
 
+type gcpProjectEntry struct {
+	ProjectID string `json:"projectId"`
+}
+
+func gcpProjectsJSON(ids ...string) string {
+	entries := make([]gcpProjectEntry, len(ids))
+	for i, id := range ids {
+		entries[i] = gcpProjectEntry{ProjectID: id}
+	}
+	b, _ := json.Marshal(entries)
+	return string(b)
+}
+
 // mockGCP builds a RunCommandFn for GCPScanner.
+// iamResponses maps project ID → (iamJSON, iamRC).
 func mockGCP(
 	authJSON string, authRC int,
-	project string, projectRC int,
-	iamJSON string, iamRC int,
+	projectsJSON string, projectsRC int,
+	iamResponses map[string]struct {
+		json string
+		rc   int
+	},
 ) func([]string) (string, string, int) {
 	return func(cmd []string) (string, string, int) {
 		if len(cmd) < 2 {
@@ -47,13 +64,27 @@ func mockGCP(
 		switch {
 		case cmd[0] == "gcloud" && cmd[1] == "auth":
 			return authJSON, "", authRC
-		case cmd[0] == "gcloud" && cmd[1] == "config":
-			return project, "", projectRC
-		case cmd[0] == "gcloud" && cmd[1] == "projects":
-			return iamJSON, "", iamRC
+		case cmd[0] == "gcloud" && cmd[1] == "projects" && cmd[2] == "list":
+			return projectsJSON, "", projectsRC
+		case cmd[0] == "gcloud" && cmd[1] == "projects" && cmd[2] == "get-iam-policy":
+			project := cmd[3]
+			if resp, ok := iamResponses[project]; ok {
+				return resp.json, "", resp.rc
+			}
+			return "", "", 1
 		}
 		return "", "", scan.RCNotFound
 	}
+}
+
+// singleProjectMock is a convenience wrapper for the common single-project test case.
+func singleProjectMock(authJSON string, authRC int, project, iamJSON string, iamRC int) func([]string) (string, string, int) {
+	return mockGCP(authJSON, authRC, gcpProjectsJSON(project), 0, map[string]struct {
+		json string
+		rc   int
+	}{
+		project: {json: iamJSON, rc: iamRC},
+	})
 }
 
 func TestGCPScanner_SkipConditions(t *testing.T) {
@@ -83,29 +114,48 @@ func TestGCPScanner_SkipConditions(t *testing.T) {
 }
 
 func TestGCPScanner_SkippedWhenNoActiveAccount(t *testing.T) {
-	// gcloud auth list returns empty list — no active accounts
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP("[]", 0, "", scan.RCNotFound, "", scan.RCNotFound)
+	s.RunCommandFn = mockRC("[]", "", 0)
 	result := s.Scan()
 	if !result.Skipped {
 		t.Error("expected skipped=true when no active account")
 	}
 }
 
-func TestGCPScanner_NoDefaultProject(t *testing.T) {
+func TestGCPScanner_NoAccessibleProjects(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "(unset)", 0, "", scan.RCNotFound)
+	s.RunCommandFn = mockGCP(auth, 0, "[]", 0, nil)
 	result := s.Scan()
 
 	if result.Skipped {
-		t.Error("should not be skipped when no project is set")
+		t.Error("should not be skipped when no projects are accessible")
 	}
-	assertResource(t, result.Findings, "test@example.com")
+	if len(result.Findings) == 0 {
+		t.Error("expected at least one finding explaining no projects")
+	}
+	if result.Findings[0].Severity != models.SeverityLow {
+		t.Errorf("no-projects finding severity = %v; want LOW", result.Findings[0].Severity)
+	}
+}
+
+func TestGCPScanner_ProjectsListFailure(t *testing.T) {
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+	s := scan.NewGCPScanner()
+	s.RunCommandFn = mockGCP(auth, 0, "", 1, nil)
+	result := s.Scan()
+
+	if result.Skipped {
+		t.Error("should not be skipped when projects list fails")
+	}
+	found := false
 	for _, f := range result.Findings {
-		if f.Resource == "test@example.com" && f.Severity != models.SeverityLow {
-			t.Errorf("no-project finding severity = %v; want LOW", f.Severity)
+		if f.Severity == models.SeverityUncertain {
+			found = true
 		}
+	}
+	if !found {
+		t.Errorf("expected UNCERTAIN finding when projects list fails; got %v", resourceSet(result.Findings))
 	}
 }
 
@@ -113,25 +163,11 @@ func TestGCPScanner_RoleFindings(t *testing.T) {
 	cases := []struct {
 		name         string
 		role         string
-		wantResource string
 		wantSeverity models.Severity
 	}{
-		{
-			name:         "owner",
-			role:         "roles/owner",
-			wantResource: "roles/owner",
-			wantSeverity: models.SeverityHigh,
-		},
-		{
-			name:         "editor",
-			role:         "roles/editor",
-			wantResource: "roles/editor",
-		},
-		{
-			name:         "billing.admin",
-			role:         "roles/billing.admin",
-			wantResource: "roles/billing.admin",
-		},
+		{"owner", "roles/owner", models.SeverityHigh},
+		{"editor", "roles/editor", models.SeverityHigh},
+		{"billing.admin", "roles/billing.admin", models.SeverityHigh},
 	}
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
 	for _, tc := range cases {
@@ -140,17 +176,16 @@ func TestGCPScanner_RoleFindings(t *testing.T) {
 				{Role: tc.role, Members: []string{"user:test@example.com"}},
 			})
 			s := scan.NewGCPScanner()
-			s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+			s.RunCommandFn = singleProjectMock(auth, 0, "my-project", iamPolicy, 0)
 			result := s.Scan()
 			if result.Skipped {
 				t.Error("expected skipped=false for authenticated user with roles")
 			}
-			assertResource(t, result.Findings, tc.wantResource)
-			if tc.wantSeverity != "" {
-				for _, f := range result.Findings {
-					if f.Resource == tc.wantResource && f.Severity != tc.wantSeverity {
-						t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
-					}
+			wantResource := tc.role + " @ my-project"
+			assertResource(t, result.Findings, wantResource)
+			for _, f := range result.Findings {
+				if f.Resource == wantResource && f.Severity != tc.wantSeverity {
+					t.Errorf("severity = %v; want %v", f.Severity, tc.wantSeverity)
 				}
 			}
 		})
@@ -163,7 +198,7 @@ func TestGCPScanner_NoHighRiskRole(t *testing.T) {
 		{Role: "roles/viewer", Members: []string{"user:test@example.com"}},
 	})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+	s.RunCommandFn = singleProjectMock(auth, 0, "my-project", iamPolicy, 0)
 	result := s.Scan()
 	if result.Skipped {
 		t.Error("should not be skipped")
@@ -174,7 +209,6 @@ func TestGCPScanner_NoHighRiskRole(t *testing.T) {
 }
 
 func TestGCPScanner_OnlyFlagsActiveAccount(t *testing.T) {
-	// "other@example.com" has Owner but only "test@example.com" is active.
 	auth := gcpAuthListJSON([]gcpAuthEntry{
 		{Account: "test@example.com", Status: "ACTIVE", Type: "USER"},
 	})
@@ -182,9 +216,8 @@ func TestGCPScanner_OnlyFlagsActiveAccount(t *testing.T) {
 		{Role: "roles/owner", Members: []string{"user:other@example.com"}},
 	})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+	s.RunCommandFn = singleProjectMock(auth, 0, "my-project", iamPolicy, 0)
 	result := s.Scan()
-
 	if len(result.Findings) != 0 {
 		t.Errorf("should not flag roles held by other principals; got %v", resourceSet(result.Findings))
 	}
@@ -196,16 +229,16 @@ func TestGCPScanner_ServiceAccountMember(t *testing.T) {
 		{Role: "roles/owner", Members: []string{"serviceAccount:sa@my-project.iam.gserviceaccount.com"}},
 	})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+	s.RunCommandFn = singleProjectMock(auth, 0, "my-project", iamPolicy, 0)
 	result := s.Scan()
 	// Type is empty → both "user:" and "serviceAccount:" should be checked.
-	assertResource(t, result.Findings, "roles/owner")
+	assertResource(t, result.Findings, "roles/owner @ my-project")
 }
 
 func TestGCPScanner_IAMFetchFailure(t *testing.T) {
 	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, "", 1) // IAM call fails
+	s.RunCommandFn = singleProjectMock(auth, 0, "my-project", "", 1)
 	result := s.Scan()
 
 	if result.Skipped {
@@ -228,11 +261,11 @@ func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 		{Role: "roles/owner", Members: []string{"user:test@example.com"}},
 	})
 	s := scan.NewGCPScanner()
-	s.RunCommandFn = mockGCP(auth, 0, "my-project", 0, iamPolicy, 0)
+	s.RunCommandFn = singleProjectMock(auth, 0, "my-project", iamPolicy, 0)
 	result := s.Scan()
 
 	for _, f := range result.Findings {
-		if f.Resource == "roles/owner" {
+		if f.Resource == "roles/owner @ my-project" {
 			if !strings.Contains(f.Detail, "my-project") {
 				t.Errorf("Detail should contain project name; got %q", f.Detail)
 			}
@@ -242,5 +275,77 @@ func TestGCPScanner_DetailContainsProjectAndAccount(t *testing.T) {
 			return
 		}
 	}
-	t.Error("no roles/owner finding")
+	t.Error("no roles/owner @ my-project finding")
+}
+
+func TestGCPScanner_MultipleProjects(t *testing.T) {
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+	ownerPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+		{Role: "roles/owner", Members: []string{"user:test@example.com"}},
+	})
+	editorPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+		{Role: "roles/editor", Members: []string{"user:test@example.com"}},
+	})
+	viewerPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+		{Role: "roles/viewer", Members: []string{"user:test@example.com"}},
+	})
+
+	s := scan.NewGCPScanner()
+	s.RunCommandFn = mockGCP(auth, 0, gcpProjectsJSON("proj-a", "proj-b", "proj-c"), 0,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"proj-a": {json: ownerPolicy, rc: 0},
+			"proj-b": {json: editorPolicy, rc: 0},
+			"proj-c": {json: viewerPolicy, rc: 0},
+		},
+	)
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "roles/owner @ proj-a")
+	assertResource(t, result.Findings, "roles/editor @ proj-b")
+
+	// viewer should not appear
+	for _, f := range result.Findings {
+		if strings.Contains(f.Resource, "proj-c") && f.Severity != models.SeverityUncertain {
+			t.Errorf("proj-c (viewer only) should not produce a high-risk finding; got %v", f)
+		}
+	}
+}
+
+func TestGCPScanner_LargeProjectWarning(t *testing.T) {
+	auth := gcpAuthListJSON([]gcpAuthEntry{{Account: "test@example.com", Status: "ACTIVE", Type: "USER"}})
+
+	// Build 21 projects (above the threshold of 20).
+	ids := make([]string, 21)
+	iamMap := make(map[string]struct {
+		json string
+		rc   int
+	})
+	viewerPolicy := gcpIAMPolicyJSON([]gcpIAMBinding{
+		{Role: "roles/viewer", Members: []string{"user:test@example.com"}},
+	})
+	for i := range ids {
+		id := "proj-" + string(rune('a'+i))
+		ids[i] = id
+		iamMap[id] = struct {
+			json string
+			rc   int
+		}{json: viewerPolicy, rc: 0}
+	}
+
+	s := scan.NewGCPScanner()
+	s.RunCommandFn = mockGCP(auth, 0, gcpProjectsJSON(ids...), 0, iamMap)
+	result := s.Scan()
+
+	found := false
+	for _, f := range result.Findings {
+		if f.Severity == models.SeverityLow && strings.Contains(f.Description, "projects") {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("expected a LOW warning finding for large number of projects")
+	}
 }
