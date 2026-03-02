@@ -145,7 +145,7 @@ Create `~/.agentscan.yaml` for user-level defaults, or `.agentscan.yaml` in the 
 # .agentscan.yaml
 
 # Default CI failure threshold — overridden by --fail-on on the CLI.
-fail_on: high
+fail_on: critical
 
 # Additional environment variable names to flag as high-risk.
 # Appended to the built-in set; built-ins cannot be removed.
