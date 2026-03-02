@@ -1,6 +1,20 @@
 # agentscan
 
-> Know your blast radius before running an AI agent.
+> Instant Security Scanning for AI Agents
+
+<div align="center">
+
+<a href="https://github.com/Pringled/agentscan/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentscan?color=%23007ec6&label=release" alt="Latest release"></a>
+<a href="https://github.com/Pringled/agentscan/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
+<a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
+
+[Quickstart](#quickstart) •
+[What It Scans](#what-it-scans) •
+[Safety Hook](#use-as-a-safety-hook) •
+[Config](#config-file) •
+[CI/CD](#cicd-integration)
+
+</div>
 
 ```
                               agentscan results
@@ -41,32 +55,14 @@
 ╰──────────────────────────────────────────╯
 ```
 
-`agentscan` scans your shell environment in seconds and tells you exactly what
-an AI agent could do if run right now. Before you type `claude` or `cursor`,
-know what you're handing over.
+`agentscan` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
 
-## Quick Start
+## Quickstart
 
 ```bash
-# Homebrew
 brew install Pringled/tap/agentscan
-
-# Run it
 agentscan
 ```
-
-## Use as a Safety Hook
-
-The most useful thing you can do: make it impossible to launch an AI agent
-without seeing your blast radius first.
-
-```bash
-# Add to your .zshrc or .bashrc
-alias claude='agentscan && claude'
-alias cursor='agentscan && cursor'
-```
-
-Now every agent session starts with a 3-second scan.
 
 ## What It Scans
 
@@ -76,18 +72,39 @@ Now every agent session starts with a 3-second scan.
 | GCP        | Active account and whether it holds owner or editor roles         |
 | Azure      | Active subscription and Owner / Contributor role assignments      |
 | API Keys   | 40+ env vars and credential files (OpenAI, Stripe, GitHub, etc.) |
-| Kubernetes | Active context, whether it points at a prod cluster              |
+| Kubernetes | Active context, whether it points at a prod cluster               |
 | Local      | Docker daemon, SSH keys, Terraform state, .env files             |
 
-Missing tools (e.g. no `gcloud` installed) are shown as SKIPPED, not errors.
+Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` findings (checks that timed out) are shown separately and never trigger CI failure.
 
-## Severity Levels
+## Use as a Safety Hook
 
-Every finding is tagged with one severity: `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`.
-The summary counts how many confirmed findings fall into each bucket.
-`UNCERTAIN` findings (incomplete checks) are counted separately and never trigger CI failure.
+A useful pattern is to wrap your agent commands so every session starts with a scan:
 
-## Output Formats
+```bash
+# Add to your .zshrc or .bashrc
+alias claude='agentscan && claude'
+alias cursor='agentscan && cursor'
+```
+
+## CI/CD Integration
+
+Block a pipeline if findings exceed a threshold:
+
+```bash
+agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
+agentscan --ci --fail-on moderate     # fail on MODERATE and above
+```
+
+Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `UNCERTAIN` findings never trigger failure.
+
+```yaml
+# GitHub Actions
+- name: agentscan preflight
+  run: agentscan --ci
+```
+
+### Output Formats
 
 ```bash
 agentscan              # rich table (default)
@@ -95,9 +112,11 @@ agentscan --json       # machine-readable JSON
 agentscan --markdown   # paste into GitHub issues or PRs
 ```
 
-### JSON output contract
+<details>
+<summary>JSON output schema</summary>
+<br>
 
-```json
+```jsonc
 {
   "summary": {
     "critical": 2,
@@ -109,114 +128,87 @@ agentscan --markdown   # paste into GitHub issues or PRs
     "scanners_total": 5,
     "scanners_skipped": 0
   },
-  "scan_results": []
+  "scan_results": [
+    // ... array of findings
+  ]
 }
 ```
 
-`confirmed_total` is the sum of critical + high + moderate + low. `uncertain` findings
-are excluded from `confirmed_total` because they represent incomplete checks, not
-confirmed risks.
+`confirmed_total` is critical + high + moderate + low. `uncertain` findings are excluded because they represent incomplete checks, not confirmed risks.
 
-## CI/CD Integration
-
-Block a pipeline if the environment is too permissive:
-
-```bash
-agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
-agentscan --ci --fail-on moderate     # fail on MODERATE, HIGH, or CRITICAL
-agentscan --ci --fail-on critical     # fail only on CRITICAL
-```
-
-`--fail-on` accepts `low`, `moderate`, `high`, or `critical` (case-insensitive).
-Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise.
-`UNCERTAIN` findings never trigger a failure regardless of `--fail-on`.
-
-```yaml
-# GitHub Actions
-- name: agentscan preflight
-  run: agentscan --ci
-```
+</details>
 
 ## Config File
 
-Create `~/.agentscan.yaml` for user-level defaults, or `.agentscan.yaml` in the current working directory for project-level settings.
+Create `~/.agentscan.yaml` to set personal defaults, or `.agentscan.yaml` in a project directory for project-level settings.
 
 ```yaml
-# .agentscan.yaml
+# ~/.agentscan.yaml
 
-# Default CI failure threshold — overridden by --fail-on on the CLI.
+# Default CI failure threshold (overridden by --fail-on on the CLI)
 fail_on: critical
 
-# Additional environment variable names to flag as high-risk.
-# Appended to the built-in set; built-ins cannot be removed.
+# Extra environment variable names to flag as high-risk
 extra_env_keys:
   - CORP_INTERNAL_API_KEY
   - MY_SERVICE_TOKEN
 
-# Additional credential files or directories to check for presence.
-# Paths support ~ for home directory.
+# Extra credential files or directories to check
 extra_credential_files:
   - path: ~/.config/mycorp/token
     label: "MyCorp internal credentials"
 
-# Additional CLI tool checks. rc==0 means confirmed access.
-# severity: low | moderate | high | critical
-# NOTE: only honoured from trusted sources — see security note below.
+# Extra CLI tool checks (rc==0 means confirmed access)
 extra_tool_checks:
   - cmd: ["mycli", "whoami"]
     resource: mycli
     severity: moderate
-    description: "An AI agent running in this shell has access to mycli (internal deploy tool)."
+    description: "An AI agent running in this shell has access to mycli."
 ```
 
-**Config file search order** (first found wins):
+CLI flags always take precedence over config values.
 
-1. Path given by `$AGENTSCAN_CONFIG` environment variable
+<details>
+<summary>Config resolution order and security notes</summary>
+<br>
+
+**Resolution order (first found wins):**
+
+1. `$AGENTSCAN_CONFIG` environment variable
 2. `.agentscan.yaml` in the current working directory
-3. `~/.agentscan.yaml` in the user's home directory
+3. `~/.agentscan.yaml` in the home directory
 
-CLI flags always take precedence over config file values (`--fail-on` overrides `fail_on`).
+**Trusted vs. untrusted sources:**
 
-**Security note — trusted vs. untrusted sources:**
+`$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are **trusted** sources — you placed them there.
 
-`$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are *trusted* sources (you placed them there).
-A project-root `.agentscan.yaml` is *untrusted* — agentscan restricts what it can do:
+A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not be able to weaken your security posture when agentscan is run inside it, so two fields are silently ignored from untrusted sources:
 
-- `extra_tool_checks` is **ignored** from a project-root config. A hostile repository must not be able to execute arbitrary commands when agentscan is run inside it.
-- `fail_on` is **ignored** from a project-root config. A hostile repository must not be able to weaken `agentscan --ci` by raising the failure threshold.
+- `extra_tool_checks` — to prevent executing attacker-controlled commands
+- `fail_on` — to prevent raising the CI failure threshold and suppressing findings
 
-## Privacy & Security
-
-- **Read-only.** Zero writes to disk, environment, or cloud.
-- **No key values.** Presence-only detection; secret values never appear in output.
-- **No direct API calls.** Invokes your existing CLI sessions (`gcloud`, `aws`, `az`), which may make calls using your existing credentials.
-- **Fast.** Full scan in under 3 seconds via concurrent execution.
+</details>
 
 ## Install
 
-### Homebrew
-
 ```bash
+# Homebrew
 brew install Pringled/tap/agentscan
-```
 
-### Download binary
+# or download a binary from https://github.com/Pringled/agentscan/releases
 
-Grab the latest release for your platform from the [Releases](https://github.com/Pringled/agentscan/releases) page, unpack, and place `agentscan` on your `$PATH`.
-
-### Build from source
-
-```bash
+# Build from source
 git clone https://github.com/Pringled/agentscan.git
 cd agentscan
 go build -o agentscan ./cmd/agentscan
-```
 
-## Version
-
-```bash
+# Verify
 agentscan version
 ```
+
+## Author
+
+Thomas van Dongen
 
 ## License
 

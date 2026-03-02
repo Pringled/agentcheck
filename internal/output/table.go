@@ -113,7 +113,7 @@ func (f TableFormatter) Render(report models.RiskReport) {
 	}
 
 	ew.Fprintln()
-	renderSummaryPanel(w, report.Summary)
+	renderSummaryPanel(w, report.Summary, report.ScanResults)
 }
 
 // renderTable prints findings as an italic centred title, blank line, bold header,
@@ -181,7 +181,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 }
 
 // renderSummaryPanel prints a panel with severity counts and scanner coverage.
-func renderSummaryPanel(w io.Writer, s models.Summary) {
+func renderSummaryPanel(w io.Writer, s models.Summary, results []models.ScanResult) {
 	borderStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("8"))
 
 	// Severity count line: only show non-zero counts, coloured by severity.
@@ -207,13 +207,24 @@ func renderSummaryPanel(w io.Writer, s models.Summary) {
 		countLine = styleLow.Render("no findings")
 	}
 
-	skippedSuffix := ""
-	if s.ScannersSkipped > 0 {
-		skippedSuffix = fmt.Sprintf(" · %d skipped", s.ScannersSkipped)
+	// Collect run and skipped scanner names.
+	var runNames, skippedNames []string
+	for _, r := range results {
+		if r.Skipped {
+			skippedNames = append(skippedNames, r.ScannerName)
+		} else {
+			runNames = append(runNames, r.ScannerName)
+		}
 	}
-	scannerLine := fmt.Sprintf("%d scanners run%s", s.ScannersTotal-s.ScannersSkipped, skippedSuffix)
 
-	lines := []string{countLine, "", scannerLine}
+	scannerLine := "scanners: " + strings.Join(runNames, ", ")
+	var lines []string
+	if len(skippedNames) > 0 {
+		skippedLine := styleUncertain.Render("skipped: " + strings.Join(skippedNames, ", "))
+		lines = []string{countLine, "", scannerLine, skippedLine}
+	} else {
+		lines = []string{countLine, "", scannerLine}
+	}
 
 	// Inner width = longest visible line + 2 spaces padding.
 	maxLen := 0
