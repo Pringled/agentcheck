@@ -116,7 +116,7 @@ agentscan --markdown   # paste into GitHub issues or PRs
 <summary>JSON output schema</summary>
 <br>
 
-```json
+```jsonc
 {
   "summary": {
     "critical": 2,
