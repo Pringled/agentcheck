@@ -72,7 +72,8 @@ type CredentialFile struct {
 }
 
 // ToolCheck describes a single CLI tool check: run Cmd and produce a finding on rc==0.
-// Resource and Description are required; Severity defaults to MODERATE if omitted or invalid.
+// Cmd, Resource, and Description are required fields (validated on load).
+// Severity is optional; if omitted the scanner defaults to MODERATE. Invalid values are rejected.
 type ToolCheck struct {
 	Cmd         []string `yaml:"cmd"`
 	Resource    string   `yaml:"resource"`

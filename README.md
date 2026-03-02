@@ -139,7 +139,7 @@ Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise.
 
 ## Config File
 
-Create `.agentscan.yaml` in your project root (or `~/.agentscan.yaml` for user-level defaults) to standardise settings across pipelines without repeating flags.
+Create `~/.agentscan.yaml` for user-level defaults, or `.agentscan.yaml` in the current working directory for project-level settings.
 
 ```yaml
 # .agentscan.yaml
@@ -161,6 +161,7 @@ extra_credential_files:
 
 # Additional CLI tool checks. rc==0 means confirmed access.
 # severity: low | moderate | high | critical
+# NOTE: only honoured from trusted sources — see security note below.
 extra_tool_checks:
   - cmd: ["mycli", "whoami"]
     resource: mycli
@@ -175,6 +176,14 @@ extra_tool_checks:
 3. `~/.agentscan.yaml` in the user's home directory
 
 CLI flags always take precedence over config file values (`--fail-on` overrides `fail_on`).
+
+**Security note — trusted vs. untrusted sources:**
+
+`$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are *trusted* sources (you placed them there).
+A project-root `.agentscan.yaml` is *untrusted* — agentscan restricts what it can do:
+
+- `extra_tool_checks` is **ignored** from a project-root config. A hostile repository must not be able to execute arbitrary commands when agentscan is run inside it.
+- `fail_on` is **ignored** from a project-root config. A hostile repository must not be able to weaken `agentscan --ci` by raising the failure threshold.
 
 ## Privacy & Security
 

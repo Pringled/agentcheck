@@ -262,3 +262,43 @@ extra_tool_checks:
 		t.Errorf("runner received source %v, want SourceEnvOverride", receivedCfg.Source)
 	}
 }
+
+// TestRootCmd_CwdConfigFailOn_Ignored verifies that fail_on from a CWD config
+// (untrusted source) is NOT applied — a hostile repo must not be able to weaken
+// CI policy by setting fail_on: critical in its .agentscan.yaml.
+func TestRootCmd_CwdConfigFailOn_Ignored(t *testing.T) {
+	// Clear AGENTSCAN_CONFIG so the CWD path is used.
+	t.Setenv("AGENTSCAN_CONFIG", "")
+
+	// Write .agentscan.yaml into a temp dir and chdir into it.
+	dir := t.TempDir()
+	if err := os.WriteFile(dir+"/.agentscan.yaml", []byte("fail_on: critical\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	orig, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(orig); err != nil {
+			t.Errorf("restore cwd: %v", err)
+		}
+	})
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+
+	// With fail_on: critical from CWD (untrusted), the effective threshold must
+	// remain the built-in default "high". A HIGH finding must therefore still trigger CI.
+	cmd := cli.NewRootCmdWithRunner(
+		cli.BuildInfo{Version: "test", Commit: "abc", Date: "2026-01-01"},
+		func(_ config.LoadResult) models.RiskReport { return reportWithSeverity(models.SeverityHigh) },
+	)
+	var buf bytes.Buffer
+	cmd.SetOut(&buf)
+	cmd.SetArgs([]string{"--ci"}) // no --fail-on flag; CWD fail_on must be ignored
+	err = cmd.Execute()
+	if !errors.Is(err, cli.ErrCIThresholdExceeded) {
+		t.Error("CWD config fail_on: critical must be ignored; HIGH finding should trigger CI at the built-in 'high' threshold")
+	}
+}

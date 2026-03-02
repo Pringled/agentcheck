@@ -104,7 +104,10 @@ Quick start: agentscan`,
 			// cmd.Flags().Changed("fail-on") detects whether the user explicitly passed the flag,
 			// which allows the cobra default of "high" to remain accurate in --help output while
 			// still being overridden by a config value.
-			if !cmd.Flags().Changed("fail-on") && result.Config.FailOn != "" {
+			// SECURITY: only honour fail_on from trusted config sources (home directory or
+			// $AGENTSCAN_CONFIG). A project-root .agentscan.yaml is untrusted — a hostile repo
+			// could set fail_on: critical to weaken agentscan --ci and suppress findings.
+			if !cmd.Flags().Changed("fail-on") && result.Config.FailOn != "" && result.Source.Trusted() {
 				flags.failOn = result.Config.FailOn
 			}
 
