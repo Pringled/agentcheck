@@ -306,7 +306,6 @@ func TestLocalScanner_ExtraToolChecks_Timeout(t *testing.T) {
 		{
 			Cmd:      []string{"mycli", "whoami"},
 			Resource: "mycli",
-			Severity: "high",
 		},
 	}
 	result := s.Scan()
@@ -320,7 +319,7 @@ func TestLocalScanner_ExtraToolChecks_Absent(t *testing.T) {
 	s.RunCommandFn = func([]string) (string, string, int) { return "", "", 1 }
 	s.ToolAvailableFn = func(string) bool { return false }
 	s.ExtraToolChecks = []config.ToolCheck{
-		{Cmd: []string{"mycli"}, Resource: "mycli", Severity: "high"},
+		{Cmd: []string{"mycli"}, Resource: "mycli"},
 	}
 	result := s.Scan()
 

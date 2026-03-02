@@ -169,7 +169,6 @@ func (s *LocalScanner) scanSimpleTools() []models.Finding {
 		if len(tc.Cmd) == 0 {
 			continue
 		}
-		tc := tc // capture loop var
 		if f := s.runToolCheck(tc.Cmd, tc.Resource, func() models.Finding {
 			return models.Finding{
 				Scanner:     "local",

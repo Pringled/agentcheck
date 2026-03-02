@@ -20,7 +20,9 @@ func clearHighRiskEnv(t *testing.T) {
 
 // newScannerWithHome creates an APIKeyScanner with HomeDir set to home and no extras.
 func newScannerWithHome(home string) *scan.APIKeyScanner {
-	return &scan.APIKeyScanner{HomeDir: home}
+	s := scan.NewAPIKeyScanner()
+	s.HomeDir = home
+	return s
 }
 
 func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
