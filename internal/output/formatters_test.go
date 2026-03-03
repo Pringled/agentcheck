@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/output"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/output"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // makeReport builds a RiskReport from zero or more findings, computing the Summary.
@@ -201,7 +201,7 @@ func TestMarkdownFormatter_NoANSICodes(t *testing.T) {
 func TestMarkdownFormatter_Structure(t *testing.T) {
 	out := renderMarkdown(t, makeReport(finding("OPENAI_API_KEY", "api_keys", models.SeverityHigh)))
 	for _, want := range []string{
-		"# agentscan report",
+		"# agentcheck report",
 		"## Summary",
 		"## Findings",
 		"| Scanner | Resource | Severity | Description |",

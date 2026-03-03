@@ -5,7 +5,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // JSONFormatter renders scan results as JSON.

@@ -9,9 +9,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Pringled/agentscan/internal/cli"
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/cli"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // emptyReport returns a RiskReport with no findings — CI should not fire.
@@ -158,7 +158,7 @@ func TestRootCmd_CIDoesNotPrintSentinelToStderr(t *testing.T) {
 // writeConfigFile writes content to a temp file and returns its path.
 func writeConfigFile(t *testing.T, content string) string {
 	t.Helper()
-	f, err := os.CreateTemp(t.TempDir(), "agentscan-*.yaml")
+	f, err := os.CreateTemp(t.TempDir(), "agentcheck-*.yaml")
 	if err != nil {
 		t.Fatalf("create temp config file: %v", err)
 	}
@@ -173,11 +173,11 @@ func writeConfigFile(t *testing.T, content string) string {
 
 // TestRootCmd_FailOnPrecedence verifies the three-level fail_on precedence:
 // CLI flag → config fail_on → built-in default "high".
-// All cases use AGENTSCAN_CONFIG so no real developer config is picked up.
+// All cases use AGENTCHECK_CONFIG so no real developer config is picked up.
 func TestRootCmd_FailOnPrecedence(t *testing.T) {
 	cases := []struct {
 		name          string
-		configContent string          // YAML written to AGENTSCAN_CONFIG
+		configContent string          // YAML written to AGENTCHECK_CONFIG
 		args          []string        // args to pass (may include --fail-on)
 		findingSev    models.Severity // severity produced by the stub runner
 		wantExceed    bool
@@ -208,7 +208,7 @@ func TestRootCmd_FailOnPrecedence(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			cfgPath := writeConfigFile(t, tc.configContent)
-			t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+			t.Setenv("AGENTCHECK_CONFIG", cfgPath)
 
 			sev := tc.findingSev
 			cmd := cli.NewRootCmdWithRunner(
@@ -237,7 +237,7 @@ extra_tool_checks:
     resource: mycli
     description: "mycli access"
 `)
-	t.Setenv("AGENTSCAN_CONFIG", cfgPath)
+	t.Setenv("AGENTCHECK_CONFIG", cfgPath)
 
 	var receivedCfg config.LoadResult
 	cmd := cli.NewRootCmdWithRunner(
@@ -264,14 +264,14 @@ extra_tool_checks:
 
 // TestRootCmd_CwdConfigFailOn_Ignored verifies that fail_on from a CWD config
 // (untrusted source) is NOT applied — a hostile repo must not be able to weaken
-// CI policy by setting fail_on: critical in its .agentscan.yaml.
+// CI policy by setting fail_on: critical in its .agentcheck.yaml.
 func TestRootCmd_CwdConfigFailOn_Ignored(t *testing.T) {
-	// Clear AGENTSCAN_CONFIG so the CWD path is used.
-	t.Setenv("AGENTSCAN_CONFIG", "")
+	// Clear AGENTCHECK_CONFIG so the CWD path is used.
+	t.Setenv("AGENTCHECK_CONFIG", "")
 
-	// Write .agentscan.yaml into a temp dir and chdir into it.
+	// Write .agentcheck.yaml into a temp dir and chdir into it.
 	dir := t.TempDir()
-	if err := os.WriteFile(dir+"/.agentscan.yaml", []byte("fail_on: critical\n"), 0o600); err != nil {
+	if err := os.WriteFile(dir+"/.agentcheck.yaml", []byte("fail_on: critical\n"), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
 	orig, err := os.Getwd()

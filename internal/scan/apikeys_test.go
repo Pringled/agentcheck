@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // clearHighRiskEnv unsets all built-in high-risk environment variables for the duration of the test.

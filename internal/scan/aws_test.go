@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // awsCallerIdentityJSON builds a minimal aws sts get-caller-identity JSON payload.

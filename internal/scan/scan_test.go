@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // goodScanner is a minimal Scanner implementation used in orchestration tests.
@@ -40,7 +40,7 @@ func TestBase_DefaultTimeout(t *testing.T) {
 
 func TestRunCommand_NotFoundBinary(t *testing.T) {
 	b := scan.NewBase()
-	_, _, rc := b.RunCommand([]string{"__agentscan_nonexistent_binary__"})
+	_, _, rc := b.RunCommand([]string{"__agentcheck_nonexistent_binary__"})
 	if rc != scan.RCNotFound {
 		t.Errorf("rc = %d; want RCNotFound (%d)", rc, scan.RCNotFound)
 	}
@@ -82,7 +82,7 @@ func TestToolAvailable_EchoExists(t *testing.T) {
 
 func TestToolAvailable_NonexistentReturnsFalse(t *testing.T) {
 	b := scan.NewBase()
-	if b.ToolAvailable("__agentscan_no_such_tool__") {
+	if b.ToolAvailable("__agentcheck_no_such_tool__") {
 		t.Error("non-existent tool should return false")
 	}
 }

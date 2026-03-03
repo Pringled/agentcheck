@@ -1,4 +1,4 @@
-// Package models defines the core data structures for agentscan results.
+// Package models defines the core data structures for agentcheck results.
 package models
 
 import "strings"
@@ -102,7 +102,7 @@ type Summary struct {
 	ScannersSkipped int `json:"scanners_skipped"`
 }
 
-// RiskReport is the top-level result of a full agentscan scan.
+// RiskReport is the top-level result of a full agentcheck scan.
 // Summary is declared first so that JSON encoding emits "summary" before "scan_results".
 type RiskReport struct {
 	Summary     Summary      `json:"summary"`

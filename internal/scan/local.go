@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // toolCheck specifies a simple binary-outcome CLI tool check.

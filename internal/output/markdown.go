@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // MarkdownFormatter renders scan results as GitHub-flavored Markdown.
@@ -24,7 +24,7 @@ func (f MarkdownFormatter) Render(report models.RiskReport) {
 
 	var sb strings.Builder
 
-	sb.WriteString("# agentscan report\n\n")
+	sb.WriteString("# agentcheck report\n\n")
 
 	// Summary section.
 	s := report.Summary

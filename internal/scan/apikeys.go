@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"sort"
 
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/fsutil"
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/fsutil"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // credentialFiles is the list of credential files/dirs to check.

@@ -1,4 +1,4 @@
-// Package cli wires up the agentscan command using cobra.
+// Package cli wires up the agentcheck command using cobra.
 package cli
 
 import (
@@ -9,10 +9,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/output"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/output"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // ErrCIThresholdExceeded is returned by the root command when --ci is active and any
@@ -63,7 +63,7 @@ func realScanRunner(cfg config.LoadResult) models.RiskReport {
 	}
 }
 
-// NewRootCmd returns the root cobra command for agentscan.
+// NewRootCmd returns the root cobra command for agentcheck.
 func NewRootCmd(info BuildInfo) *cobra.Command {
 	return NewRootCmdWithRunner(info, realScanRunner)
 }
@@ -74,20 +74,20 @@ func NewRootCmdWithRunner(info BuildInfo, runner ScanRunner) *cobra.Command {
 	flags := &scanFlags{}
 
 	root := &cobra.Command{
-		Use:   "agentscan",
+		Use:   "agentcheck",
 		Short: "Know your blast radius before running an AI agent",
-		Long: `agentscan scans your current shell environment and reports what an AI agent
+		Long: `agentcheck scans your current shell environment and reports what an AI agent
 could do if run right now, covering cloud IAM, API keys, local tooling,
 and Kubernetes access.
 
-Quick start: agentscan`,
+Quick start: agentcheck`,
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			// Load config once. Used both for scanner extras and for fail_on default.
 			result, err := config.Load()
 			if err != nil {
-				fmt.Fprintf(os.Stderr, "agentscan: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
+				fmt.Fprintf(os.Stderr, "agentcheck: warning: could not load config: %v\n", err) //nolint:errcheck // stderr write failure is unrecoverable
 				result = config.LoadResult{Source: config.SourceNone}
 			}
 
@@ -96,8 +96,8 @@ Quick start: agentscan`,
 			// which allows the cobra default of "high" to remain accurate in --help output while
 			// still being overridden by a config value.
 			// SECURITY: only honour fail_on from trusted config sources (home directory or
-			// $AGENTSCAN_CONFIG). A project-root .agentscan.yaml is untrusted — a hostile repo
-			// could set fail_on: critical to weaken agentscan --ci and suppress findings.
+			// $AGENTCHECK_CONFIG). A project-root .agentcheck.yaml is untrusted — a hostile repo
+			// could set fail_on: critical to weaken agentcheck --ci and suppress findings.
 			if !cmd.Flags().Changed("fail-on") && result.Config.FailOn != "" && result.Source.Trusted() {
 				flags.failOn = result.Config.FailOn
 			}
@@ -120,7 +120,7 @@ func newVersionCmd(info BuildInfo) *cobra.Command {
 		Use:   "version",
 		Short: "Print version information",
 		Run: func(cmd *cobra.Command, args []string) {
-			fmt.Fprintf(cmd.OutOrStdout(), "agentscan %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date) //nolint:errcheck // stdout write failure is unrecoverable
+			fmt.Fprintf(cmd.OutOrStdout(), "agentcheck %s (commit %s, built %s)\n", info.Version, info.Commit, info.Date) //nolint:errcheck // stdout write failure is unrecoverable
 		},
 	}
 }

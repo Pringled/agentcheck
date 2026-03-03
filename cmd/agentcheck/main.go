@@ -1,4 +1,4 @@
-// Command agentscan is the entry point for the agentscan CLI.
+// Command agentcheck is the entry point for the agentcheck CLI.
 package main
 
 import (
@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/Pringled/agentscan/internal/cli"
+	"github.com/Pringled/agentcheck/internal/cli"
 )
 
 // These are set at build time via -ldflags (see .goreleaser.yml and Makefile).
