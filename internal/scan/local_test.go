@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/config"
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/config"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 // mockRC builds a RunCommandFn that returns a fixed (stdout, stderr, rc) triple.

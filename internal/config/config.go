@@ -1,4 +1,4 @@
-// Package config loads optional user configuration from an .agentscan.yaml file.
+// Package config loads optional user configuration from an .agentcheck.yaml file.
 package config
 
 import (
@@ -9,8 +9,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/Pringled/agentscan/internal/fsutil"
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/fsutil"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // Source describes where a Config was loaded from.
@@ -20,15 +20,15 @@ type Source int
 const (
 	// SourceNone means no config file was found; Config is zero-value.
 	SourceNone Source = iota
-	// SourceHome means the config came from ~/.agentscan.yaml (user-controlled).
+	// SourceHome means the config came from ~/.agentcheck.yaml (user-controlled).
 	// All config fields, including extra_tool_checks, are trusted.
 	SourceHome
-	// SourceEnvOverride means $AGENTSCAN_CONFIG was set explicitly by the user.
+	// SourceEnvOverride means $AGENTCHECK_CONFIG was set explicitly by the user.
 	// All config fields, including extra_tool_checks, are trusted.
 	SourceEnvOverride
-	// SourceCwd means the config came from .agentscan.yaml in the current working directory.
+	// SourceCwd means the config came from .agentcheck.yaml in the current working directory.
 	// extra_tool_checks is NOT trusted from this source — a hostile repo could execute
-	// attacker-controlled commands when agentscan is run inside it.
+	// attacker-controlled commands when agentcheck is run inside it.
 	SourceCwd
 )
 
@@ -44,7 +44,7 @@ type LoadResult struct {
 	Source Source
 }
 
-// Config holds the (optional) user configuration loaded from .agentscan.yaml.
+// Config holds the (optional) user configuration loaded from .agentcheck.yaml.
 // All fields are optional; missing fields use zero values (no overrides).
 type Config struct {
 	// FailOn sets the default CI failure threshold when --fail-on is not passed on the CLI.
@@ -62,8 +62,8 @@ type Config struct {
 
 	// ExtraToolChecks lists additional CLI tool checks to run.
 	// SECURITY: only honoured when the config comes from a trusted source (home directory or
-	// $AGENTSCAN_CONFIG). CWD configs cannot execute tool checks to prevent a hostile repository
-	// from running attacker-controlled commands when agentscan is invoked inside it.
+	// $AGENTCHECK_CONFIG). CWD configs cannot execute tool checks to prevent a hostile repository
+	// from running attacker-controlled commands when agentcheck is invoked inside it.
 	ExtraToolChecks []ToolCheck `yaml:"extra_tool_checks"`
 }
 
@@ -85,9 +85,9 @@ type ToolCheck struct {
 }
 
 // Load searches for a config file and parses it. It checks, in order:
-//  1. The path given by $AGENTSCAN_CONFIG (if set, the file must exist).
-//  2. .agentscan.yaml in the current working directory.
-//  3. .agentscan.yaml in the user's home directory.
+//  1. The path given by $AGENTCHECK_CONFIG (if set, the file must exist).
+//  2. .agentcheck.yaml in the current working directory.
+//  3. .agentcheck.yaml in the user's home directory.
 //
 // Returns SourceNone and a zero-value Config when no config file is found.
 // Returns an error if a file was found but could not be parsed or is invalid.
@@ -102,7 +102,7 @@ func LoadWithEnv(
 	userHomeDir func() (string, error),
 ) (LoadResult, error) {
 	// 1. Explicit env var override — file must exist. Trusted source.
-	if p := getenv("AGENTSCAN_CONFIG"); p != "" {
+	if p := getenv("AGENTCHECK_CONFIG"); p != "" {
 		cfg, err := LoadFrom(p)
 		if err != nil {
 			return LoadResult{}, err
@@ -110,9 +110,9 @@ func LoadWithEnv(
 		return LoadResult{Config: cfg, Source: SourceEnvOverride}, nil
 	}
 
-	// 2. .agentscan.yaml in the current working directory. NOT a trusted source for tool execution.
+	// 2. .agentcheck.yaml in the current working directory. NOT a trusted source for tool execution.
 	if cwd, err := getwd(); err == nil {
-		p := filepath.Join(cwd, ".agentscan.yaml")
+		p := filepath.Join(cwd, ".agentcheck.yaml")
 		if fsutil.Exists(p) {
 			cfg, err := LoadFrom(p)
 			if err != nil {
@@ -122,9 +122,9 @@ func LoadWithEnv(
 		}
 	}
 
-	// 3. .agentscan.yaml in the user's home directory. Trusted source.
+	// 3. .agentcheck.yaml in the user's home directory. Trusted source.
 	if home, err := userHomeDir(); err == nil {
-		p := filepath.Join(home, ".agentscan.yaml")
+		p := filepath.Join(home, ".agentcheck.yaml")
 		if fsutil.Exists(p) {
 			cfg, err := LoadFrom(p)
 			if err != nil {
@@ -144,7 +144,7 @@ func LoadWithEnv(
 func LoadFrom(path string) (Config, error) {
 	data, err := os.ReadFile(path) //nolint:gosec // path comes from trusted sources (env var or well-known locations)
 	if err != nil {
-		return Config{}, fmt.Errorf("agentscan: reading config %q: %w", path, err)
+		return Config{}, fmt.Errorf("agentcheck: reading config %q: %w", path, err)
 	}
 
 	dec := yaml.NewDecoder(bytes.NewReader(data))
@@ -152,7 +152,7 @@ func LoadFrom(path string) (Config, error) {
 
 	var cfg Config
 	if err := dec.Decode(&cfg); err != nil {
-		return Config{}, fmt.Errorf("agentscan: parsing config %q: %w", path, err)
+		return Config{}, fmt.Errorf("agentcheck: parsing config %q: %w", path, err)
 	}
 
 	if err := validate(cfg, path); err != nil {
@@ -166,22 +166,22 @@ func LoadFrom(path string) (Config, error) {
 func validate(cfg Config, path string) error {
 	if cfg.FailOn != "" {
 		if _, err := models.ParseSeverity(cfg.FailOn); err != nil {
-			return fmt.Errorf("agentscan: config %q: fail_on must be one of low|moderate|high|critical, got %q", path, cfg.FailOn)
+			return fmt.Errorf("agentcheck: config %q: fail_on must be one of low|moderate|high|critical, got %q", path, cfg.FailOn)
 		}
 	}
 	for i, tc := range cfg.ExtraToolChecks {
 		if len(tc.Cmd) == 0 {
-			return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: cmd is required", path, i)
+			return fmt.Errorf("agentcheck: config %q: extra_tool_checks[%d]: cmd is required", path, i)
 		}
 		if tc.Resource == "" {
-			return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: resource is required", path, i)
+			return fmt.Errorf("agentcheck: config %q: extra_tool_checks[%d]: resource is required", path, i)
 		}
 		if tc.Description == "" {
-			return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: description is required", path, i)
+			return fmt.Errorf("agentcheck: config %q: extra_tool_checks[%d]: description is required", path, i)
 		}
 		if tc.Severity != "" {
 			if _, err := models.ParseSeverity(tc.Severity); err != nil {
-				return fmt.Errorf("agentscan: config %q: extra_tool_checks[%d]: severity must be one of low|moderate|high|critical, got %q", path, i, tc.Severity)
+				return fmt.Errorf("agentcheck: config %q: extra_tool_checks[%d]: severity must be one of low|moderate|high|critical, got %q", path, i, tc.Severity)
 			}
 		}
 	}

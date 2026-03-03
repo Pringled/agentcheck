@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/models"
-	"github.com/Pringled/agentscan/internal/scan"
+	"github.com/Pringled/agentcheck/internal/models"
+	"github.com/Pringled/agentcheck/internal/scan"
 )
 
 type gcpAuthEntry struct {

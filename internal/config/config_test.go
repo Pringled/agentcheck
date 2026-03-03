@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/config"
+	"github.com/Pringled/agentcheck/internal/config"
 )
 
 // writeFile writes content to a file in dir, returning its path.
@@ -40,7 +40,7 @@ func TestLoad_NoFile(t *testing.T) {
 
 func TestLoad_CwdFile(t *testing.T) {
 	tmp := t.TempDir()
-	writeFile(t, tmp, ".agentscan.yaml", `
+	writeFile(t, tmp, ".agentcheck.yaml", `
 fail_on: low
 extra_env_keys:
   - MY_TOKEN
@@ -82,7 +82,7 @@ extra_tool_checks:
 func TestLoad_HomeFile(t *testing.T) {
 	cwdTmp := t.TempDir()
 	homeTmp := t.TempDir()
-	writeFile(t, homeTmp, ".agentscan.yaml", `fail_on: critical`)
+	writeFile(t, homeTmp, ".agentcheck.yaml", `fail_on: critical`)
 
 	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
@@ -103,8 +103,8 @@ func TestLoad_HomeFile(t *testing.T) {
 func TestLoad_CwdTakesPrecedenceOverHome(t *testing.T) {
 	cwdTmp := t.TempDir()
 	homeTmp := t.TempDir()
-	writeFile(t, cwdTmp, ".agentscan.yaml", `fail_on: moderate`)
-	writeFile(t, homeTmp, ".agentscan.yaml", `fail_on: critical`)
+	writeFile(t, cwdTmp, ".agentcheck.yaml", `fail_on: moderate`)
+	writeFile(t, homeTmp, ".agentcheck.yaml", `fail_on: critical`)
 
 	result, err := config.LoadWithEnv(
 		func(string) string { return "" },
@@ -128,7 +128,7 @@ func TestLoad_EnvOverride(t *testing.T) {
 
 	result, err := config.LoadWithEnv(
 		func(key string) string {
-			if key == "AGENTSCAN_CONFIG" {
+			if key == "AGENTCHECK_CONFIG" {
 				return p
 			}
 			return ""
@@ -150,8 +150,8 @@ func TestLoad_EnvOverride(t *testing.T) {
 func TestLoad_EnvOverride_Missing(t *testing.T) {
 	_, err := config.LoadWithEnv(
 		func(key string) string {
-			if key == "AGENTSCAN_CONFIG" {
-				return "/nonexistent/path/.agentscan.yaml"
+			if key == "AGENTCHECK_CONFIG" {
+				return "/nonexistent/path/.agentcheck.yaml"
 			}
 			return ""
 		},
@@ -159,13 +159,13 @@ func TestLoad_EnvOverride_Missing(t *testing.T) {
 		func() (string, error) { return t.TempDir(), nil },
 	)
 	if err == nil {
-		t.Error("expected error for missing AGENTSCAN_CONFIG file, got nil")
+		t.Error("expected error for missing AGENTCHECK_CONFIG file, got nil")
 	}
 }
 
 func TestLoad_InvalidYAML(t *testing.T) {
 	tmp := t.TempDir()
-	writeFile(t, tmp, ".agentscan.yaml", `fail_on: [this is not valid yaml for a string`)
+	writeFile(t, tmp, ".agentcheck.yaml", `fail_on: [this is not valid yaml for a string`)
 
 	_, err := config.LoadWithEnv(
 		func(string) string { return "" },
@@ -181,7 +181,7 @@ func TestLoad_InvalidYAML(t *testing.T) {
 // KnownFields(true) is set on the decoder, so unknown fields must produce an error.
 func TestLoadFrom_UnknownFields(t *testing.T) {
 	tmp := t.TempDir()
-	p := writeFile(t, tmp, ".agentscan.yaml", `
+	p := writeFile(t, tmp, ".agentcheck.yaml", `
 fail_on: high
 totally_unknown_field: "should be rejected"
 another_unknown: 42
@@ -247,7 +247,7 @@ extra_tool_checks:
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tmp := t.TempDir()
-			p := writeFile(t, tmp, ".agentscan.yaml", tc.yaml)
+			p := writeFile(t, tmp, ".agentcheck.yaml", tc.yaml)
 			_, err := config.LoadFrom(p)
 			if err == nil {
 				t.Fatalf("expected error containing %q, got nil", tc.wantErrContains)

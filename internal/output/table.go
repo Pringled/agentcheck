@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	"golang.org/x/sys/unix"
 
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // errWriter wraps an io.Writer and absorbs write errors after the first failure.
@@ -134,7 +134,7 @@ func renderTable(w io.Writer, findings []models.Finding, termWidth int) {
 	ew := &errWriter{w: w}
 
 	// Title: italic, centred.
-	title := titleStyle.Render("agentscan results")
+	title := titleStyle.Render("agentcheck results")
 	ew.Fprintln(lipgloss.PlaceHorizontal(termWidth, lipgloss.Center, title))
 
 	// Blank line between title and header.

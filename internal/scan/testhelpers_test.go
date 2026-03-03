@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // assertNoSecretValue verifies that none of the findings contain the literal secret value.

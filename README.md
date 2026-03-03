@@ -1,11 +1,11 @@
-# agentscan
+# agentcheck
 
 > Instant Security Scanning for AI Agents
 
 <div align="center">
 
-<a href="https://github.com/Pringled/agentscan/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentscan?color=%23007ec6&label=release" alt="Latest release"></a>
-<a href="https://github.com/Pringled/agentscan/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
+<a href="https://github.com/Pringled/agentcheck/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentcheck?color=%23007ec6&label=release" alt="Latest release"></a>
+<a href="https://github.com/Pringled/agentcheck/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
 <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
 
 [Quickstart](#quickstart) •
@@ -17,7 +17,7 @@
 </div>
 
 ```
-                              agentscan results
+                              agentcheck results
 
  Scanner    Resource                Severity   Description
  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -55,13 +55,13 @@
 ╰──────────────────────────────────────────╯
 ```
 
-`agentscan` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
+`agentcheck` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
 
 ## Quickstart
 
 ```bash
-brew install Pringled/tap/agentscan
-agentscan
+brew install Pringled/tap/agentcheck
+agentcheck
 ```
 
 ## What It Scans
@@ -83,8 +83,8 @@ A useful pattern is to wrap your agent commands so every session starts with a s
 
 ```bash
 # Add to your .zshrc or .bashrc
-alias claude='agentscan && claude'
-alias cursor='agentscan && cursor'
+alias claude='agentcheck && claude'
+alias cursor='agentcheck && cursor'
 ```
 
 ## CI/CD Integration
@@ -92,24 +92,24 @@ alias cursor='agentscan && cursor'
 Block a pipeline if findings exceed a threshold:
 
 ```bash
-agentscan --ci                        # fail if any HIGH or CRITICAL finding (default)
-agentscan --ci --fail-on moderate     # fail on MODERATE and above
+agentcheck --ci                        # fail if any HIGH or CRITICAL finding (default)
+agentcheck --ci --fail-on moderate     # fail on MODERATE and above
 ```
 
 Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `UNCERTAIN` findings never trigger failure.
 
 ```yaml
 # GitHub Actions
-- name: agentscan preflight
-  run: agentscan --ci
+- name: agentcheck preflight
+  run: agentcheck --ci
 ```
 
 ### Output Formats
 
 ```bash
-agentscan              # rich table (default)
-agentscan --json       # machine-readable JSON
-agentscan --markdown   # paste into GitHub issues or PRs
+agentcheck              # rich table (default)
+agentcheck --json       # machine-readable JSON
+agentcheck --markdown   # paste into GitHub issues or PRs
 ```
 
 <details>
@@ -140,10 +140,10 @@ agentscan --markdown   # paste into GitHub issues or PRs
 
 ## Config File
 
-Create `~/.agentscan.yaml` to set personal defaults, or `.agentscan.yaml` in a project directory for project-level settings.
+Create `~/.agentcheck.yaml` to set personal defaults, or `.agentcheck.yaml` in a project directory for project-level settings.
 
 ```yaml
-# ~/.agentscan.yaml
+# ~/.agentcheck.yaml
 
 # Default CI failure threshold (overridden by --fail-on on the CLI)
 fail_on: critical
@@ -174,15 +174,15 @@ CLI flags always take precedence over config values.
 
 **Resolution order (first found wins):**
 
-1. `$AGENTSCAN_CONFIG` environment variable
-2. `.agentscan.yaml` in the current working directory
-3. `~/.agentscan.yaml` in the home directory
+1. `$AGENTCHECK_CONFIG` environment variable
+2. `.agentcheck.yaml` in the current working directory
+3. `~/.agentcheck.yaml` in the home directory
 
 **Trusted vs. untrusted sources:**
 
-`$AGENTSCAN_CONFIG` and `~/.agentscan.yaml` are **trusted** sources — you placed them there.
+`$AGENTCHECK_CONFIG` and `~/.agentcheck.yaml` are **trusted** sources — you placed them there.
 
-A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not be able to weaken your security posture when agentscan is run inside it, so two fields are silently ignored from untrusted sources:
+A project-root `.agentcheck.yaml` is **untrusted**. A hostile repository must not be able to weaken your security posture when agentcheck is run inside it, so two fields are silently ignored from untrusted sources:
 
 - `extra_tool_checks` — to prevent executing attacker-controlled commands
 - `fail_on` — to prevent raising the CI failure threshold and suppressing findings
@@ -193,17 +193,17 @@ A project-root `.agentscan.yaml` is **untrusted**. A hostile repository must not
 
 ```bash
 # Homebrew
-brew install Pringled/tap/agentscan
+brew install Pringled/tap/agentcheck
 
-# or download a binary from https://github.com/Pringled/agentscan/releases
+# or download a binary from https://github.com/Pringled/agentcheck/releases
 
 # Build from source
-git clone https://github.com/Pringled/agentscan.git
-cd agentscan
-go build -o agentscan ./cmd/agentscan
+git clone https://github.com/Pringled/agentcheck.git
+cd agentcheck
+go build -o agentcheck ./cmd/agentcheck
 
 # Verify
-agentscan version
+agentcheck version
 ```
 
 ## Author

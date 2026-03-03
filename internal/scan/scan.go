@@ -1,5 +1,5 @@
 // Package scan defines the Scanner interface, Base helper, RunAll orchestrator,
-// sentinel return codes, and shared credential data used by all agentscan scanners.
+// sentinel return codes, and shared credential data used by all agentcheck scanners.
 package scan
 
 import (
@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Pringled/agentscan/internal/models"
+	"github.com/Pringled/agentcheck/internal/models"
 )
 
 // Sentinel return codes for RunCommand.
@@ -23,7 +23,7 @@ const (
 // DefaultTimeout is the default command execution timeout.
 const DefaultTimeout = 10 * time.Second
 
-// Scanner is the interface that every agentscan scanner must implement.
+// Scanner is the interface that every agentcheck scanner must implement.
 type Scanner interface {
 	Name() string
 	Scan() models.ScanResult
