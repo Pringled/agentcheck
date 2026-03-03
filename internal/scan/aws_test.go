@@ -455,11 +455,56 @@ func TestAWSScanner_ProfileDeduplication(t *testing.T) {
 		}
 		return "", "", scan.RCNotFound
 	}
-	result := s.Scan()
-	_ = result
+	s.Scan()
 
 	// "shared" appears in both files; should only be scanned once.
 	if callCount != 1 {
 		t.Errorf("deduplicated profile should be scanned exactly once; called %d times", callCount)
+	}
+}
+
+// TestAWSScanner_ProfilesOnlyNoDefault is a regression test for the case where
+// the default credential chain is not configured, but a named profile is.
+// The scanner must NOT return skipped in this case — it must return the profile findings.
+func TestAWSScanner_ProfilesOnlyNoDefault(t *testing.T) {
+	profileARN := "arn:aws:iam::222222222222:user/bob"
+
+	home := writeAWSConfigFiles(t,
+		"[prod]\naws_access_key_id=C\naws_secret_access_key=D\n",
+		"",
+	)
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWSWithProfiles(
+		"", 1, // default chain: not configured
+		"", 1,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"prod": {json: awsCallerIdentityJSON(profileARN, "222222222222"), rc: 0},
+		},
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"prod": {json: awsAttachedPoliciesJSON([]string{"AdministratorAccess"}), rc: 0},
+		},
+	)
+	result := s.Scan()
+
+	if result.Skipped {
+		t.Error("scanner must not skip when default auth fails but a named profile succeeds")
+	}
+
+	found := false
+	for _, f := range result.Findings {
+		if strings.Contains(f.Resource, "AdministratorAccess") && strings.Contains(f.Resource, "prod") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected AdministratorAccess finding for 'prod' profile; got %v", resourceSet(result.Findings))
 	}
 }

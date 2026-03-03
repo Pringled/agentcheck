@@ -426,13 +426,10 @@ func TestGCPScanner_LargeProjectWarning(t *testing.T) {
 	s.RunCommandFn = mockGCP(auth, 0, gcpProjectsJSON(ids...), 0, iamMap)
 	result := s.Scan()
 
-	found := false
+	// The large-project notice must go to stderr, not appear as a LOW finding.
 	for _, f := range result.Findings {
 		if f.Severity == models.SeverityLow && strings.Contains(f.Description, "projects") {
-			found = true
+			t.Errorf("large-project notice must not appear as a LOW finding; got %v", f)
 		}
-	}
-	if !found {
-		t.Error("expected a LOW warning finding for large number of projects")
 	}
 }

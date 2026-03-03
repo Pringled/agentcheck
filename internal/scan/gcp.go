@@ -3,6 +3,7 @@ package scan
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -118,18 +119,18 @@ func (s *GCPScanner) Scan() models.ScanResult {
 	candidateMembers := buildCandidateMembers(activeAccount, active[0].Type)
 
 	// Step 3: Enumerate all accessible projects.
-	projects, projectsErr := s.listProjects()
+	projects, err := s.listProjects()
 
 	var findings []models.Finding
 
 	// If project enumeration failed, fall back to active project only.
-	if projectsErr != "" {
+	if err != nil {
 		findings = append(findings, models.Finding{
 			Scanner:     "gcp",
 			Resource:    activeAccount,
 			Severity:    models.SeverityUncertain,
 			Description: fmt.Sprintf("An AI agent running in this shell has an active GCP account (%s) but the project list could not be retrieved.", activeAccount),
-			Detail:      projectsErr,
+			Detail:      err.Error(),
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
@@ -145,14 +146,9 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
 
-	// Warn if there are many projects — IAM checks run concurrently but it still takes time.
+	// Warn via stderr if there are many projects — this is a UX notice, not a risk finding.
 	if len(projects) > gcpLargeProjectThreshold {
-		findings = append(findings, models.Finding{
-			Scanner:     "gcp",
-			Resource:    activeAccount,
-			Severity:    models.SeverityLow,
-			Description: fmt.Sprintf("An AI agent running in this shell has an active GCP account (%s) with access to %d projects. Scanning all of them may take a moment.", activeAccount, len(projects)),
-		})
+		fmt.Fprintf(os.Stderr, "agentcheck: GCP account %s has access to %d projects; scanning all of them may take a moment\n", activeAccount, len(projects))
 	}
 
 	// Step 4: Check IAM policy for each project concurrently.
@@ -161,18 +157,18 @@ func (s *GCPScanner) Scan() models.ScanResult {
 }
 
 // listProjects enumerates all GCP projects accessible to the active account.
-// Returns the list of project IDs and an error string (empty on success).
-func (s *GCPScanner) listProjects() ([]string, string) {
+// Returns the list of project IDs, or an error if enumeration fails.
+func (s *GCPScanner) listProjects() ([]string, error) {
 	stdout, _, rc := s.RunCommandFn([]string{"gcloud", "projects", "list", "--format=json"})
 	if rc == RCTimeout {
-		return nil, "gcloud: projects list timed out"
+		return nil, fmt.Errorf("gcloud: projects list timed out")
 	}
 	if rc != 0 {
-		return nil, "gcloud: projects list failed (insufficient permissions?)"
+		return nil, fmt.Errorf("gcloud: projects list failed (insufficient permissions?)")
 	}
 	var projects []gcpProject
 	if err := json.Unmarshal([]byte(stdout), &projects); err != nil {
-		return nil, "gcloud: projects list output parse error"
+		return nil, fmt.Errorf("gcloud: projects list output parse error")
 	}
 	ids := make([]string, 0, len(projects))
 	for _, p := range projects {
@@ -181,7 +177,7 @@ func (s *GCPScanner) listProjects() ([]string, string) {
 		}
 	}
 	sort.Strings(ids)
-	return ids, ""
+	return ids, nil
 }
 
 // scanAllProjects checks IAM policy for each project concurrently and returns all findings.
@@ -195,10 +191,13 @@ func (s *GCPScanner) scanAllProjects(projects []string, activeAccount string, ca
 	results := make([]result, len(projects))
 
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxConcurrency)
 	for i, project := range projects {
 		wg.Add(1)
 		go func(idx int, proj string) {
 			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
 			findings, ok := s.scanProject(proj, activeAccount, candidateMembers)
 			if !ok {
 				results[idx].inaccessibleProj = proj

@@ -107,9 +107,17 @@ func collectAWSProfiles(home string) []string {
 	return profiles
 }
 
+// accountOrUnknown returns account if non-empty, otherwise "unknown".
+func accountOrUnknown(account string) string {
+	if account == "" {
+		return "unknown"
+	}
+	return account
+}
+
 // AWSScanner scans AWS IAM for active identity and high-risk attached policies.
 // Uses aws CLI subprocess calls. Returns skipped=true if the aws CLI is not
-// installed or credentials are not configured.
+// installed or credentials are not configured and no named profiles are found.
 type AWSScanner struct {
 	Base
 	// RunCommandFn can be replaced in tests to mock subprocess calls.
@@ -131,7 +139,17 @@ func (s *AWSScanner) Name() string { return "aws" }
 // Scan runs the AWS scan: identity detection and policy analysis for the default
 // credential chain, plus any additional named profiles in ~/.aws/credentials and
 // ~/.aws/config. Implements Scanner.
+//
+// The default credential chain is checked first. If it is not configured,
+// named profiles are still scanned — users may have only named profiles without
+// a default profile set.
 func (s *AWSScanner) Scan() models.ScanResult {
+	// Resolve home dir once; used for named profile discovery.
+	home := s.HomeDir
+	if home == "" {
+		home, _ = os.UserHomeDir()
+	}
+
 	// Step 1: Detect identity via default credential chain.
 	stdout, _, rc := s.RunCommandFn([]string{"aws", "sts", "get-caller-identity", "--output", "json"})
 	if rc == RCNotFound {
@@ -140,25 +158,32 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	if rc == RCTimeout {
 		return skipped("aws", "aws: get-caller-identity timed out")
 	}
+
+	var findings []models.Finding
+
 	if rc != 0 {
-		return skipped("aws", "aws: not configured or authenticated")
+		// Default chain unauthenticated — still scan named profiles before deciding to skip.
+		if home != "" {
+			profiles := collectAWSProfiles(home)
+			findings = append(findings, s.scanNamedProfiles(profiles)...)
+		}
+		if len(findings) == 0 {
+			return skipped("aws", "aws: not configured or authenticated")
+		}
+		return models.ScanResult{ScannerName: "aws", Findings: findings}
 	}
 
+	// Step 2: Parse default identity.
 	var identity awsCallerIdentity
 	if err := json.Unmarshal([]byte(stdout), &identity); err != nil {
 		return skipped("aws", "aws: output parse error")
 	}
 
 	arn := identity.Arn
-	account := identity.Account
-	if account == "" {
-		account = "unknown"
-	}
+	account := accountOrUnknown(identity.Account)
 	identityType, name := ParseARN(arn)
 
-	var findings []models.Finding
-
-	// Step 2: Root account is automatically CRITICAL; no IAM call needed.
+	// Step 3: Root account is automatically CRITICAL; no IAM call needed.
 	if identityType == "root" {
 		findings = append(findings, models.Finding{
 			Scanner:  "aws",
@@ -169,15 +194,10 @@ func (s *AWSScanner) Scan() models.ScanResult {
 			Detail: fmt.Sprintf("Account: %s", account),
 		})
 	} else {
-		defaultResult := s.scanAttachedPolicies(arn, account, identityType, name, "")
-		findings = append(findings, defaultResult.Findings...)
+		findings = append(findings, s.scanAttachedPolicies(arn, account, identityType, name, "")...)
 	}
 
-	// Step 3: Scan additional named profiles.
-	home := s.HomeDir
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
+	// Step 4: Scan additional named profiles.
 	if home != "" {
 		profiles := collectAWSProfiles(home)
 		findings = append(findings, s.scanNamedProfiles(profiles)...)
@@ -192,24 +212,24 @@ func (s *AWSScanner) scanNamedProfiles(profiles []string) []models.Finding {
 		return nil
 	}
 
-	type result struct {
-		findings []models.Finding
-	}
-	results := make([]result, len(profiles))
+	results := make([][]models.Finding, len(profiles))
 
 	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxConcurrency)
 	for i, profile := range profiles {
 		wg.Add(1)
 		go func(idx int, prof string) {
 			defer wg.Done()
-			results[idx].findings = s.scanProfile(prof)
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			results[idx] = s.scanProfile(prof)
 		}(i, profile)
 	}
 	wg.Wait()
 
 	var findings []models.Finding
 	for _, r := range results {
-		findings = append(findings, r.findings...)
+		findings = append(findings, r...)
 	}
 	return findings
 }
@@ -228,10 +248,7 @@ func (s *AWSScanner) scanProfile(profile string) []models.Finding {
 	}
 
 	arn := identity.Arn
-	account := identity.Account
-	if account == "" {
-		account = "unknown"
-	}
+	account := accountOrUnknown(identity.Account)
 	identityType, name := ParseARN(arn)
 
 	if identityType == "root" {
@@ -247,13 +264,12 @@ func (s *AWSScanner) scanProfile(profile string) []models.Finding {
 		}}
 	}
 
-	result := s.scanAttachedPolicies(arn, account, identityType, name, profile)
-	return result.Findings
+	return s.scanAttachedPolicies(arn, account, identityType, name, profile)
 }
 
 // scanAttachedPolicies fetches and evaluates IAM attached policies for a user or role.
 // profile is the named profile used (empty string for default credential chain).
-func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, profile string) models.ScanResult {
+func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, profile string) []models.Finding {
 	var policyCmd []string
 	switch identityType {
 	case "user":
@@ -261,7 +277,7 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, prof
 	case "role":
 		policyCmd = []string{"aws", "iam", "list-attached-role-policies", "--role-name", name, "--output", "json"}
 	default:
-		return models.ScanResult{ScannerName: "aws", Findings: []models.Finding{}}
+		return nil
 	}
 	if profile != "" {
 		policyCmd = append(policyCmd, "--profile", profile)
@@ -269,12 +285,12 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, prof
 
 	policyStdout, _, policyRC := s.RunCommandFn(policyCmd)
 	if policyRC != 0 {
-		return models.ScanResult{ScannerName: "aws", Findings: []models.Finding{}}
+		return nil
 	}
 
 	var policyData awsAttachedPolicies
 	if err := json.Unmarshal([]byte(policyStdout), &policyData); err != nil {
-		return models.ScanResult{ScannerName: "aws", Findings: []models.Finding{}}
+		return nil
 	}
 
 	var findings []models.Finding
@@ -304,5 +320,5 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, prof
 		})
 	}
 
-	return models.ScanResult{ScannerName: "aws", Findings: findings}
+	return findings
 }
