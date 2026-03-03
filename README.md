@@ -77,6 +77,22 @@ agentcheck
 
 Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` findings (checks that timed out) are shown separately and never trigger CI failure.
 
+<details>
+<summary>Severity policy</summary>
+<br>
+
+| Severity | Criteria | Examples |
+|----------|----------|---------|
+| `CRITICAL` | Immediate, live, broad control with minimal assumptions. The blast radius is total and there is no meaningful scope limit. | AWS root credentials; active Vault token; kubectl pointed at a prod cluster; wildcard Kubernetes permissions |
+| `HIGH` | Confirmed access to something very dangerous, but scoped to a service, project, or account. Harmful if misused, but not unconditionally total. | AWS `AdministratorAccess` policy; GCP `roles/owner` on a project; Azure `Owner` role; API keys (OpenAI, Stripe, etc.) |
+| `MODERATE` | Access that could cause harm or enable lateral movement, but requires additional steps or has limited direct impact. | Docker daemon access; SSH keys present; Terraform state readable; credential files on disk |
+| `LOW` | Authenticated but no meaningful permissions found, or minimal risk in isolation. | GCP account active with no project or roles |
+| `UNCERTAIN` | Check ran but timed out or could not retrieve a result. Not a confirmed risk; never triggers CI failure. | IAM policy retrieval timeout; API call failed |
+
+The default CI threshold (`--fail-on high`) blocks on `HIGH` and above, so admin-level IAM access and API keys fail the build in strict mode even though they are not `CRITICAL`.
+
+</details>
+
 ## Use as a Safety Hook
 
 A useful pattern is to wrap your agent commands so every session starts with a scan:
@@ -180,12 +196,12 @@ CLI flags always take precedence over config values.
 
 **Trusted vs. untrusted sources:**
 
-`$AGENTCHECK_CONFIG` and `~/.agentcheck.yaml` are **trusted** sources — you placed them there.
+`$AGENTCHECK_CONFIG` and `~/.agentcheck.yaml` are **trusted** sources; you placed them there.
 
 A project-root `.agentcheck.yaml` is **untrusted**. A hostile repository must not be able to weaken your security posture when agentcheck is run inside it, so two fields are silently ignored from untrusted sources:
 
-- `extra_tool_checks` — to prevent executing attacker-controlled commands
-- `fail_on` — to prevent raising the CI failure threshold and suppressing findings
+- `extra_tool_checks`: prevents executing attacker-controlled commands
+- `fail_on`: prevents raising the CI failure threshold and suppressing findings
 
 </details>
 
