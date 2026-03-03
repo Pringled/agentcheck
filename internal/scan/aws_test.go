@@ -508,3 +508,42 @@ func TestAWSScanner_ProfilesOnlyNoDefault(t *testing.T) {
 		t.Errorf("expected AdministratorAccess finding for 'prod' profile; got %v", resourceSet(result.Findings))
 	}
 }
+
+// TestAWSScanner_ProfilesOnlyNoDefaultNoHighRiskPolicy covers the bug where a profile
+// authenticates successfully but has no high-risk policies, causing the scanner to
+// incorrectly return skipped because findings was empty.
+func TestAWSScanner_ProfilesOnlyNoDefaultNoHighRiskPolicy(t *testing.T) {
+	profileARN := "arn:aws:iam::222222222222:user/bob"
+
+	home := writeAWSConfigFiles(t,
+		"[readonly]\naws_access_key_id=C\naws_secret_access_key=D\n",
+		"",
+	)
+
+	s := scan.NewAWSScanner()
+	s.HomeDir = home
+	s.RunCommandFn = mockAWSWithProfiles(
+		"", 1, // default chain: not configured
+		"", 1,
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"readonly": {json: awsCallerIdentityJSON(profileARN, "222222222222"), rc: 0},
+		},
+		map[string]struct {
+			json string
+			rc   int
+		}{
+			"readonly": {json: awsAttachedPoliciesJSON([]string{"AmazonS3ReadOnlyAccess"}), rc: 0},
+		},
+	)
+	result := s.Scan()
+
+	if result.Skipped {
+		t.Error("scanner must not skip when default auth fails but a named profile authenticates, even with no high-risk policies")
+	}
+	if len(result.Findings) != 0 {
+		t.Errorf("expected 0 findings for non-high-risk profile; got %v", resourceSet(result.Findings))
+	}
+}

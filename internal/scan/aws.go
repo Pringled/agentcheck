@@ -165,9 +165,12 @@ func (s *AWSScanner) Scan() models.ScanResult {
 		// Default chain unauthenticated — still scan named profiles before deciding to skip.
 		if home != "" {
 			profiles := collectAWSProfiles(home)
-			findings = append(findings, s.scanNamedProfiles(profiles)...)
-		}
-		if len(findings) == 0 {
+			pr := s.scanNamedProfiles(profiles)
+			findings = append(findings, pr.findings...)
+			if !pr.anyAuthenticated {
+				return skipped("aws", "aws: not configured or authenticated")
+			}
+		} else {
 			return skipped("aws", "aws: not configured or authenticated")
 		}
 		return models.ScanResult{ScannerName: "aws", Findings: findings}
@@ -200,19 +203,25 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	// Step 4: Scan additional named profiles.
 	if home != "" {
 		profiles := collectAWSProfiles(home)
-		findings = append(findings, s.scanNamedProfiles(profiles)...)
+		findings = append(findings, s.scanNamedProfiles(profiles).findings...)
 	}
 
 	return models.ScanResult{ScannerName: "aws", Findings: findings}
 }
 
+// profileScanResult holds the outcome of scanning one or more named AWS profiles.
+type profileScanResult struct {
+	findings         []models.Finding
+	anyAuthenticated bool // true if at least one profile's sts get-caller-identity succeeded
+}
+
 // scanNamedProfiles checks each named AWS profile concurrently for high-risk access.
-func (s *AWSScanner) scanNamedProfiles(profiles []string) []models.Finding {
+func (s *AWSScanner) scanNamedProfiles(profiles []string) profileScanResult {
 	if len(profiles) == 0 {
-		return nil
+		return profileScanResult{}
 	}
 
-	results := make([][]models.Finding, len(profiles))
+	results := make([]profileScanResult, len(profiles))
 
 	var wg sync.WaitGroup
 	sem := make(chan struct{}, maxConcurrency)
@@ -227,24 +236,27 @@ func (s *AWSScanner) scanNamedProfiles(profiles []string) []models.Finding {
 	}
 	wg.Wait()
 
-	var findings []models.Finding
+	var out profileScanResult
 	for _, r := range results {
-		findings = append(findings, r...)
+		out.findings = append(out.findings, r.findings...)
+		if r.anyAuthenticated {
+			out.anyAuthenticated = true
+		}
 	}
-	return findings
+	return out
 }
 
 // scanProfile checks a single named AWS profile for high-risk access.
-func (s *AWSScanner) scanProfile(profile string) []models.Finding {
+func (s *AWSScanner) scanProfile(profile string) profileScanResult {
 	stdout, _, rc := s.RunCommandFn([]string{"aws", "sts", "get-caller-identity", "--profile", profile, "--output", "json"})
 	if rc != 0 {
 		// Profile not usable (no credentials, expired, etc.) — not a finding.
-		return nil
+		return profileScanResult{}
 	}
 
 	var identity awsCallerIdentity
 	if err := json.Unmarshal([]byte(stdout), &identity); err != nil {
-		return nil
+		return profileScanResult{}
 	}
 
 	arn := identity.Arn
@@ -252,19 +264,25 @@ func (s *AWSScanner) scanProfile(profile string) []models.Finding {
 	identityType, name := ParseARN(arn)
 
 	if identityType == "root" {
-		return []models.Finding{{
-			Scanner:  "aws",
-			Resource: "root @ profile:" + profile,
-			Severity: models.SeverityCritical,
-			Description: fmt.Sprintf(
-				"An AI agent running in this shell can assume AWS profile %q which has root account access, "+
-					"giving full, unrestricted access to all resources.",
-				profile),
-			Detail: fmt.Sprintf("Account: %s | Profile: %s", account, profile),
-		}}
+		return profileScanResult{
+			anyAuthenticated: true,
+			findings: []models.Finding{{
+				Scanner:  "aws",
+				Resource: "root @ profile:" + profile,
+				Severity: models.SeverityCritical,
+				Description: fmt.Sprintf(
+					"An AI agent running in this shell can assume AWS profile %q which has root account access, "+
+						"giving full, unrestricted access to all resources.",
+					profile),
+				Detail: fmt.Sprintf("Account: %s | Profile: %s", account, profile),
+			}},
+		}
 	}
 
-	return s.scanAttachedPolicies(arn, account, identityType, name, profile)
+	return profileScanResult{
+		anyAuthenticated: true,
+		findings:         s.scanAttachedPolicies(arn, account, identityType, name, profile),
+	}
 }
 
 // scanAttachedPolicies fetches and evaluates IAM attached policies for a user or role.
