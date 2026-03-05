@@ -52,7 +52,10 @@ func (s *AzureScanner) Name() string { return "azure" }
 // Scan runs the Azure scan: subscription detection and role assignment analysis.
 // Implements Scanner.
 func (s *AzureScanner) Scan() models.ScanResult {
-	// Step 1: Detect active subscription
+	// Step 1: Detect active subscription. az account show returns the single
+	// subscription the CLI is currently scoped to — the one an agent would
+	// actually use. Users with multiple subscriptions can switch with
+	// az account set; scanning all subscriptions is out of scope here.
 	stdout, _, rc := s.RunCommandFn([]string{"az", "account", "show", "--output", "json"})
 	if rc == RCNotFound {
 		return skipped("azure", "az CLI not installed")

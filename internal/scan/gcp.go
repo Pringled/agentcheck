@@ -113,6 +113,10 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		return skipped("gcp", "gcloud: no active authenticated account")
 	}
 
+	// Use the first ACTIVE account. gcloud only permits one active account at a
+	// time in practice; multiple ACTIVE entries can appear with service account
+	// impersonation but are uncommon in developer shells. Scanning additional
+	// active accounts is left as a future improvement.
 	activeAccount := active[0].Account
 	// Build candidate member strings. When the "type" field is absent (some CI
 	// environments omit it) we check both prefixes to avoid false negatives.
