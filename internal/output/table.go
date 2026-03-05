@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"golang.org/x/sys/unix"
+	"golang.org/x/term"
 
 	"github.com/Pringled/agentcheck/internal/models"
 )
@@ -61,20 +61,19 @@ func severityStyle(s models.Severity) lipgloss.Style {
 	}
 }
 
-// Column widths for the fixed-width scanner, resource, and severity columns.
+// terminalWidth returns the current terminal width, falling back to 120.
+func terminalWidth() int {
+	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
+		return w
+	}
+	return 120
+}
+
 const (
 	colScanner  = 20
 	colResource = 30
 	colSeverity = 10
 )
-
-// terminalWidth returns the current terminal width, falling back to 120.
-func terminalWidth() int {
-	if ws, err := unix.IoctlGetWinsize(int(os.Stdout.Fd()), unix.TIOCGWINSZ); err == nil && ws.Col > 0 { //nolint:gosec // G115: fd is always a small non-negative integer; overflow is impossible
-		return int(ws.Col)
-	}
-	return 120
-}
 
 // TableFormatter renders scan results as a colored terminal table with a summary section.
 type TableFormatter struct {

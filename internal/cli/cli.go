@@ -75,9 +75,9 @@ func NewRootCmdWithRunner(info BuildInfo, runner ScanRunner) *cobra.Command {
 
 	root := &cobra.Command{
 		Use:   "agentcheck",
-		Short: "Know your blast radius before running an AI agent",
+		Short: "Scan your shell and report what an AI agent could access",
 		Long: `agentcheck scans your current shell environment and reports what an AI agent
-could do if run right now, covering cloud IAM, API keys, local tooling,
+could access if run right now: cloud IAM, API keys, local tooling,
 and Kubernetes access.
 
 Quick start: agentcheck`,

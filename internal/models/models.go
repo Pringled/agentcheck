@@ -70,7 +70,6 @@ func (e *UnknownSeverityError) Error() string {
 
 // Finding represents a single security concern detected during a scan.
 // Resource must never contain actual secret values; key names and file paths only.
-// Description should always start with "An AI agent running in this shell..."
 type Finding struct {
 	Scanner     string   `json:"scanner"`
 	Resource    string   `json:"resource"`
