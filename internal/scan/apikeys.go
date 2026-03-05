@@ -162,9 +162,9 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 // envKeyFinding builds a HIGH severity finding for a detected environment variable key.
 func envKeyFinding(key string) models.Finding {
 	return models.Finding{
-		Scanner:  "api_keys",
-		Resource: key, // key name only, never the value
-		Severity: models.SeverityHigh,
+		Scanner:     "api_keys",
+		Resource:    key, // key name only, never the value
+		Severity:    models.SeverityHigh,
 		Description: "Can be used to make authenticated API calls.",
 	}
 }

@@ -189,11 +189,11 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	// Step 3: Root account is automatically CRITICAL; no IAM call needed.
 	if identityType == "root" {
 		findings = append(findings, models.Finding{
-			Scanner:  "aws",
-			Resource: "root",
-			Severity: models.SeverityCritical,
+			Scanner:     "aws",
+			Resource:    "root",
+			Severity:    models.SeverityCritical,
 			Description: fmt.Sprintf("AWS root account; full, unrestricted access to all resources (account %s).", account),
-			Detail: fmt.Sprintf("Account: %s", account),
+			Detail:      fmt.Sprintf("Account: %s", account),
 		})
 	} else {
 		findings = append(findings, s.scanAttachedPolicies(arn, account, identityType, name, "")...)
