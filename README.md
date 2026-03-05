@@ -83,11 +83,11 @@ Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` fi
 
 | Severity | Criteria | Examples |
 |----------|----------|---------|
-| `CRITICAL` | Immediate, live, broad control with minimal assumptions. The blast radius is total and there is no meaningful scope limit. | AWS root credentials; active Vault token; kubectl pointed at a prod cluster; wildcard Kubernetes permissions |
-| `HIGH` | Confirmed access to something very dangerous, but scoped to a service, project, or account. Harmful if misused, but not unconditionally total. | AWS `AdministratorAccess` policy; GCP `roles/owner` on a project; Azure `Owner` role; API keys (OpenAI, Stripe, etc.) |
-| `MODERATE` | Access that could cause harm or enable lateral movement, but requires additional steps or has limited direct impact. | Docker daemon access; SSH keys present; Terraform state readable; credential files on disk |
-| `LOW` | Authenticated but no meaningful permissions found, or minimal risk in isolation. | GCP account active with no project or roles |
-| `UNCERTAIN` | Check ran but timed out or could not retrieve a result. Not a confirmed risk; never triggers CI failure. | IAM policy retrieval timeout; API call failed |
+| `CRITICAL` | Unrestricted access that cannot be further scoped or constrained. | AWS root credentials; active Vault token; kubectl pointed at a prod cluster; wildcard Kubernetes permissions |
+| `HIGH` | Confirmed access to something dangerous, but scoped to a service, project, or account. | AWS `AdministratorAccess` policy; GCP `roles/owner` on a project; Azure `Owner` role; API keys (OpenAI, Stripe, etc.) |
+| `MODERATE` | Access that could cause harm or enable lateral movement, but requires additional steps or has limited direct impact. | Docker daemon access; SSH keys loaded; Terraform state in working directory; credential files on disk |
+| `LOW` | Authenticated but no meaningful permissions found. | GCP account active with no project or roles |
+| `UNCERTAIN` | Check timed out or could not complete. Never triggers CI failure. | IAM policy retrieval timeout; API call failed |
 
 The default CI threshold (`--fail-on high`) blocks on `HIGH` and above, so admin-level IAM access and API keys fail the build in strict mode even though they are not `CRITICAL`.
 
