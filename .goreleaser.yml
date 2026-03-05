@@ -57,18 +57,20 @@ changelog:
       - Merge pull request
       - Merge branch
 
-brews:
+homebrew_casks:
   - name: agentcheck
     repository:
       owner: Pringled
-      name: homebrew-tap
+      name: homebrew-agentcheck
       # Uses HOMEBREW_TAP_TOKEN secret from GitHub Actions
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
-    directory: Formula
+    directory: Casks
     homepage: "https://github.com/Pringled/agentcheck"
     description: "Security scanner for AI agent shell environments"
-    license: "MIT"
-    install: |
-      bin.install "agentcheck"
+    # Remove macOS quarantine flag so the unsigned binary runs without warning
+    hooks:
+      post:
+        install: |
+          system_command "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "#{staged_path}/agentcheck"]
     test: |
       system "#{bin}/agentcheck", "--help"
