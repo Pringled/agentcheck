@@ -19,7 +19,12 @@ Scans your shell and reports what an AI agent could access: cloud IAM, API keys,
 ## Quickstart
 
 ```bash
+# Install
 brew install Pringled/tap/agentcheck
+```
+
+```bash
+# Run
 agentcheck
 ```
 
