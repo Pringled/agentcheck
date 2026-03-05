@@ -1,6 +1,12 @@
 # agentcheck
 
-> Instant Security Scanning for AI Agents
+Scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling. Read-only, no secrets logged.
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
+  <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
+  <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
+</picture>
 
 <div align="center">
 
@@ -15,14 +21,6 @@
 [Config](#config-file)
 
 </div>
-
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
-  <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
-  <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
-</picture>
-
-`agentcheck` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
 
 ## Quickstart
 
