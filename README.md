@@ -1,6 +1,6 @@
 # agentcheck
 
-Scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling. Read-only, no secrets logged.
+Scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more. Read-only, no secrets exposed.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
@@ -13,12 +13,6 @@ Scans your shell and reports what an AI agent could access: cloud IAM, API keys,
 <a href="https://github.com/Pringled/agentcheck/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentcheck?color=%23007ec6&label=release" alt="Latest release"></a>
 <a href="https://github.com/Pringled/agentcheck/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
 <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
-
-[Quickstart](#quickstart) •
-[What It Scans](#what-it-scans) •
-[Safety Hook](#use-as-a-safety-hook) •
-[CI/CD](#cicd-integration) •
-[Config](#config-file)
 
 </div>
 
