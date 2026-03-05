@@ -21,12 +21,8 @@ Scans your shell and reports what an AI agent could access: cloud IAM, API keys,
 ## Quickstart
 
 ```bash
-# Install
-brew install Pringled/tap/agentcheck
-```
-
-```bash
-# Run
+brew tap Pringled/tap
+brew install agentcheck
 agentcheck
 ```
 
@@ -174,10 +170,15 @@ A project-root `.agentcheck.yaml` is **untrusted**. A hostile repository must no
 ## Install
 
 ```bash
-# Homebrew
-brew install Pringled/tap/agentcheck
+# Homebrew (macOS/Linux)
+brew tap Pringled/tap
+brew install agentcheck
 
-# or download a binary from https://github.com/Pringled/agentcheck/releases
+# Go install
+go install github.com/Pringled/agentcheck@latest
+
+# Direct download
+# https://github.com/Pringled/agentcheck/releases
 
 # Build from source
 git clone https://github.com/Pringled/agentcheck.git
