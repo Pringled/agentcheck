@@ -95,7 +95,7 @@ Quick start: agentcheck`,
 			// cmd.Flags().Changed("fail-on") detects explicit user flags, keeping the cobra
 			// default of "high" accurate in --help output while letting config override it.
 			// SECURITY: only honour fail_on from trusted config sources (home directory or
-			// $AGENTCHECK_CONFIG). A project-root .agentcheck.yaml is untrusted — a hostile repo
+			// $AGENTCHECK_CONFIG). A project-root .agentcheck.yaml is untrusted; a hostile repo
 			// could set fail_on: critical to weaken agentcheck --ci and suppress findings.
 			if !cmd.Flags().Changed("fail-on") && result.Config.FailOn != "" && result.Source.Trusted() {
 				flags.failOn = result.Config.FailOn

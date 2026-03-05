@@ -150,7 +150,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
 
-	// Warn via stderr if there are many projects — this is a UX notice, not a risk finding.
+	// Warn via stderr if there are many projects; this is a UX notice, not a risk finding.
 	if len(projects) > gcpLargeProjectThreshold {
 		fmt.Fprintf(os.Stderr, "agentcheck: GCP account %s has access to %d projects; scanning all of them may take a moment\n", activeAccount, len(projects))
 	}
@@ -280,7 +280,7 @@ func (s *GCPScanner) analyseIAMPolicy(policy gcpIAMPolicy, activeAccount string,
 			Scanner:     "gcp",
 			Resource:    role + " @ " + project,
 			Severity:    models.SeverityHigh,
-			Description: fmt.Sprintf("Has %s on project %s.", role, project),
+			Description: fmt.Sprintf("%s on project %s.", role, project),
 			Detail:      detail,
 		})
 	}

@@ -37,7 +37,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "gh",
 			Severity:    models.SeverityHigh,
-			Description: "Authenticated with GitHub CLI — can read/write repos, create releases, and manage Actions workflows.",
+			Description: "Authenticated with GitHub CLI. Can read/write repos, create releases, and manage Actions workflows.",
 		},
 	},
 	{
@@ -46,7 +46,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "vault",
 			Severity:    models.SeverityCritical,
-			Description: "Active Vault token — may be able to read secrets from the Vault server.",
+			Description: "Active Vault token. May be able to read secrets from the Vault server.",
 		},
 	},
 	{
@@ -55,7 +55,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "pulumi",
 			Severity:    models.SeverityModerate,
-			Description: "Authenticated with Pulumi — can provision or destroy cloud infrastructure.",
+			Description: "Authenticated with Pulumi. Can provision or destroy cloud infrastructure.",
 		},
 	},
 	{
@@ -64,7 +64,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "heroku",
 			Severity:    models.SeverityModerate,
-			Description: "Authenticated with Heroku CLI — can deploy apps and read environment variables.",
+			Description: "Authenticated with Heroku CLI. Can deploy apps and read environment variables.",
 		},
 	},
 	{
@@ -73,7 +73,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "fly",
 			Severity:    models.SeverityModerate,
-			Description: "Authenticated with Fly.io CLI — can deploy and manage apps.",
+			Description: "Authenticated with Fly.io CLI. Can deploy and manage apps.",
 		},
 	},
 	{
@@ -82,7 +82,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "railway",
 			Severity:    models.SeverityModerate,
-			Description: "Authenticated with Railway CLI — can deploy and manage projects.",
+			Description: "Authenticated with Railway CLI. Can deploy and manage projects.",
 		},
 	},
 	{
@@ -91,7 +91,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "vercel",
 			Severity:    models.SeverityModerate,
-			Description: "Authenticated with Vercel CLI — can deploy and manage projects.",
+			Description: "Authenticated with Vercel CLI. Can deploy and manage projects.",
 		},
 	},
 }
@@ -191,7 +191,7 @@ func (s *LocalScanner) runToolCheck(cmd []string, resource string, confirmedFn f
 	case RCTimeout:
 		f := timeoutFinding(
 			resource,
-			fmt.Sprintf("Check timed out — %s access could not be confirmed.", resource),
+			fmt.Sprintf("Check timed out; %s access could not be confirmed.", resource),
 		)
 		return &f
 	case 0:
@@ -212,7 +212,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"kubectl",
-			"Check timed out — kubectl context could not be confirmed.",
+			"Check timed out; kubectl context could not be confirmed.",
 		)}
 	}
 
@@ -309,7 +309,7 @@ func (s *LocalScanner) scanTerraform() []models.Finding {
 		Resource: "terraform",
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
-			"%d .tf file(s) in the current directory — terraform can be run directly.",
+			"%d .tf file(s) in the current directory; terraform can be run directly.",
 			total),
 		Detail: strings.Join(names, ", "),
 	}}
@@ -326,7 +326,7 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 		Resource: ".env",
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
-			"%d .env file(s) in the current directory — may contain secrets.", total),
+			"%d .env file(s) in the current directory; may contain secrets.", total),
 		Detail: strings.Join(names, ", "),
 	}}
 }
@@ -338,7 +338,7 @@ func (s *LocalScanner) scanGPGKeys() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"gpg",
-			"Check timed out — GPG key access could not be confirmed.",
+			"Check timed out; GPG key access could not be confirmed.",
 		)}
 	case 0:
 		if strings.TrimSpace(stdout) != "" {
@@ -346,7 +346,7 @@ func (s *LocalScanner) scanGPGKeys() []models.Finding {
 				Scanner:     "local",
 				Resource:    "gpg",
 				Severity:    models.SeverityModerate,
-				Description: "GPG secret keys present — can sign commits, tags, or packages.",
+				Description: "GPG secret keys present; can sign commits, tags, or packages.",
 			}}
 		}
 	}

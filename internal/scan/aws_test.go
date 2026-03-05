@@ -397,7 +397,7 @@ func TestAWSScanner_NamedProfileUnusable(t *testing.T) {
 	)
 	result := s.Scan()
 
-	// No finding from unusable profile — should be silent.
+	// No finding from unusable profile; should be silent.
 	for _, f := range result.Findings {
 		if strings.Contains(f.Resource, "expired") {
 			t.Errorf("unusable profile should produce no finding; got %v", f)
@@ -465,7 +465,7 @@ func TestAWSScanner_ProfileDeduplication(t *testing.T) {
 
 // TestAWSScanner_ProfilesOnlyNoDefault is a regression test for the case where
 // the default credential chain is not configured, but a named profile is.
-// The scanner must NOT return skipped in this case — it must return the profile findings.
+// The scanner must NOT return skipped in this case; it must return the profile findings.
 func TestAWSScanner_ProfilesOnlyNoDefault(t *testing.T) {
 	profileARN := "arn:aws:iam::222222222222:user/bob"
 

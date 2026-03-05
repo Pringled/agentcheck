@@ -27,7 +27,7 @@ const (
 	// All config fields, including extra_tool_checks, are trusted.
 	SourceEnvOverride
 	// SourceCwd means the config came from .agentcheck.yaml in the current working directory.
-	// extra_tool_checks is NOT trusted from this source — a hostile repo could execute
+	// extra_tool_checks is NOT trusted from this source; a hostile repo could execute
 	// attacker-controlled commands when agentcheck is run inside it.
 	SourceCwd
 )
@@ -101,7 +101,7 @@ func LoadWithEnv(
 	getwd func() (string, error),
 	userHomeDir func() (string, error),
 ) (LoadResult, error) {
-	// 1. Explicit env var override — file must exist. Trusted source.
+	// 1. Explicit env var override; file must exist. Trusted source.
 	if p := getenv("AGENTCHECK_CONFIG"); p != "" {
 		cfg, err := LoadFrom(p)
 		if err != nil {

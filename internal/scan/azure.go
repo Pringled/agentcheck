@@ -53,7 +53,7 @@ func (s *AzureScanner) Name() string { return "azure" }
 // Implements Scanner.
 func (s *AzureScanner) Scan() models.ScanResult {
 	// Step 1: Detect active subscription. az account show returns the single
-	// subscription the CLI is currently scoped to — the one an agent would
+	// subscription the CLI is currently scoped to. That is the one an agent would
 	// actually use. Users with multiple subscriptions can switch with
 	// az account set; scanning all subscriptions is out of scope here.
 	stdout, _, rc := s.RunCommandFn([]string{"az", "account", "show", "--output", "json"})
@@ -167,7 +167,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 			Resource: subscriptionID,
 			Severity: models.SeverityUncertain,
 			Description: fmt.Sprintf(
-				"Authenticated to subscription '%s'. Group-inherited role assignments could not be verified — "+
+				"Authenticated to subscription '%s'. Group-inherited role assignments could not be verified; "+
 					"object ID could not be resolved. Direct assignments shown; group membership not checked.",
 				subscriptionName),
 			Detail: "az ad signed-in-user show failed; falling back to principalName matching.",

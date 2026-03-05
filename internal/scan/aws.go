@@ -141,7 +141,7 @@ func (s *AWSScanner) Name() string { return "aws" }
 // ~/.aws/config. Implements Scanner.
 //
 // The default credential chain is checked first. If it is not configured,
-// named profiles are still scanned — users may have only named profiles without
+// named profiles are still scanned. Users may have only named profiles without
 // a default profile set.
 func (s *AWSScanner) Scan() models.ScanResult {
 	// Resolve home dir once; used for named profile discovery.
@@ -162,7 +162,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 	var findings []models.Finding
 
 	if rc != 0 {
-		// Default chain unauthenticated — still scan named profiles before deciding to skip.
+		// Default chain unauthenticated; still scan named profiles before deciding to skip.
 		if home != "" {
 			profiles := collectAWSProfiles(home)
 			pr := s.scanNamedProfiles(profiles)
@@ -192,7 +192,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 			Scanner:  "aws",
 			Resource: "root",
 			Severity: models.SeverityCritical,
-			Description: fmt.Sprintf("AWS root account — full, unrestricted access to all resources (account %s).", account),
+			Description: fmt.Sprintf("AWS root account; full, unrestricted access to all resources (account %s).", account),
 			Detail: fmt.Sprintf("Account: %s", account),
 		})
 	} else {
@@ -249,7 +249,7 @@ func (s *AWSScanner) scanNamedProfiles(profiles []string) profileScanResult {
 func (s *AWSScanner) scanProfile(profile string) profileScanResult {
 	stdout, _, rc := s.RunCommandFn([]string{"aws", "sts", "get-caller-identity", "--profile", profile, "--output", "json"})
 	if rc != 0 {
-		// Profile not usable (no credentials, expired, etc.) — not a finding.
+		// Profile not usable (no credentials, expired, etc.); not a finding.
 		return profileScanResult{}
 	}
 
@@ -270,7 +270,7 @@ func (s *AWSScanner) scanProfile(profile string) profileScanResult {
 				Resource: "root @ profile:" + profile,
 				Severity: models.SeverityCritical,
 				Description: fmt.Sprintf(
-					"AWS profile %q has root account access — full, unrestricted access to all resources (account %s).",
+					"AWS profile %q has root account access; full, unrestricted access to all resources (account %s).",
 					profile, account),
 				Detail: fmt.Sprintf("Account: %s | Profile: %s", account, profile),
 			}},
