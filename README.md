@@ -11,8 +11,8 @@
 [Quickstart](#quickstart) •
 [What It Scans](#what-it-scans) •
 [Safety Hook](#use-as-a-safety-hook) •
-[Config](#config-file) •
-[CI/CD](#cicd-integration)
+[CI/CD](#cicd-integration) •
+[Config](#config-file)
 
 </div>
 
@@ -87,7 +87,7 @@ Exit code `1` when any finding meets or exceeds the threshold, `0` otherwise. `U
   run: agentcheck --ci
 ```
 
-### Output Formats
+## Output Formats
 
 ```bash
 agentcheck              # rich table (default)
@@ -146,7 +146,7 @@ extra_tool_checks:
   - cmd: ["mycli", "whoami"]
     resource: mycli
     severity: moderate
-    description: "An AI agent running in this shell has access to mycli."
+    description: "Access to mycli confirmed."
 ```
 
 CLI flags always take precedence over config values.
