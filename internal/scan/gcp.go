@@ -133,7 +133,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 			Scanner:     "gcp",
 			Resource:    activeAccount,
 			Severity:    models.SeverityUncertain,
-			Description: fmt.Sprintf("An AI agent running in this shell has an active GCP account (%s) but the project list could not be retrieved.", activeAccount),
+			Description: fmt.Sprintf("Active GCP account (%s) but project list could not be retrieved.", activeAccount),
 			Detail:      err.Error(),
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
@@ -145,7 +145,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 			Scanner:     "gcp",
 			Resource:    activeAccount,
 			Severity:    models.SeverityLow,
-			Description: fmt.Sprintf("An AI agent running in this shell has an active GCP account (%s) but no accessible projects were found.", activeAccount),
+			Description: fmt.Sprintf("Active GCP account (%s) but no accessible projects found.", activeAccount),
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
@@ -230,8 +230,8 @@ func (s *GCPScanner) scanAllProjects(projects []string, activeAccount string, ca
 			Resource: activeAccount,
 			Severity: models.SeverityUncertain,
 			Description: fmt.Sprintf(
-				"An AI agent running in this shell has an active GCP account (%s) with %d project(s) whose IAM policy could not be retrieved.",
-				activeAccount, len(inaccessible)),
+				"%d project(s) with inaccessible IAM policy.",
+				len(inaccessible)),
 			Detail: fmt.Sprintf("Inaccessible projects: %s", strings.Join(inaccessible, ", ")),
 		})
 	}
@@ -280,7 +280,7 @@ func (s *GCPScanner) analyseIAMPolicy(policy gcpIAMPolicy, activeAccount string,
 			Scanner:     "gcp",
 			Resource:    role + " @ " + project,
 			Severity:    models.SeverityHigh,
-			Description: fmt.Sprintf("An AI agent running in this shell can exercise %s on project %s.", role, project),
+			Description: fmt.Sprintf("Has %s on project %s.", role, project),
 			Detail:      detail,
 		})
 	}

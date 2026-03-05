@@ -94,9 +94,8 @@ func (s *AzureScanner) Scan() models.ScanResult {
 					Resource: subscriptionID,
 					Severity: models.SeverityUncertain,
 					Description: fmt.Sprintf(
-						"An AI agent running in this shell is authenticated to Azure subscription "+
-							"'%s' but the signed-in identity could not be determined. "+
-							"Role assignment scoping was skipped to avoid false positives.",
+						"Authenticated to subscription '%s' but signed-in identity could not be determined. "+
+							"Role assignment check skipped to avoid false positives.",
 						subscriptionName),
 					Detail: "'user.name' was absent from az account show output.",
 				},
@@ -147,8 +146,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 				Resource: subscriptionID,
 				Severity: models.SeverityUncertain,
 				Description: fmt.Sprintf(
-					"An AI agent running in this shell is authenticated to Azure subscription "+
-						"'%s' but role assignments could not be listed.",
+					"Authenticated to subscription '%s' but role assignments could not be listed.",
 					subscriptionName),
 				Detail: "Insufficient permissions to read role assignments (Microsoft.Authorization/roleAssignments/read).",
 			},
@@ -169,10 +167,8 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 			Resource: subscriptionID,
 			Severity: models.SeverityUncertain,
 			Description: fmt.Sprintf(
-				"An AI agent running in this shell is authenticated to Azure subscription "+
-					"'%s'. Group-inherited role assignments could not be verified "+
-					"because the signed-in object ID could not be resolved (e.g. service principal "+
-					"or restricted tenant). Direct assignments are shown; group membership is not checked.",
+				"Authenticated to subscription '%s'. Group-inherited role assignments could not be verified — "+
+					"object ID could not be resolved. Direct assignments shown; group membership not checked.",
 				subscriptionName),
 			Detail: "az ad signed-in-user show failed; falling back to principalName matching.",
 		})
@@ -202,7 +198,7 @@ func (s *AzureScanner) analyseRoleAssignments(signedInUser, subscriptionID, subs
 			Resource: roleName,
 			Severity: models.SeverityHigh,
 			Description: fmt.Sprintf(
-				"An AI agent running in this shell has the %s role on Azure subscription '%s' (%s).",
+				"%s role on subscription '%s' (%s).",
 				roleName, subscriptionName, subscriptionID),
 			Detail: detail,
 		})

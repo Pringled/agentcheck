@@ -192,8 +192,7 @@ func (s *AWSScanner) Scan() models.ScanResult {
 			Scanner:  "aws",
 			Resource: "root",
 			Severity: models.SeverityCritical,
-			Description: "An AI agent running in this shell has AWS root account access, " +
-				"giving full, unrestricted access to all resources.",
+			Description: fmt.Sprintf("AWS root account — full, unrestricted access to all resources (account %s).", account),
 			Detail: fmt.Sprintf("Account: %s", account),
 		})
 	} else {
@@ -271,9 +270,8 @@ func (s *AWSScanner) scanProfile(profile string) profileScanResult {
 				Resource: "root @ profile:" + profile,
 				Severity: models.SeverityCritical,
 				Description: fmt.Sprintf(
-					"An AI agent running in this shell can assume AWS profile %q which has root account access, "+
-						"giving full, unrestricted access to all resources.",
-					profile),
+					"AWS profile %q has root account access — full, unrestricted access to all resources (account %s).",
+					profile, account),
 				Detail: fmt.Sprintf("Account: %s | Profile: %s", account, profile),
 			}},
 		}
@@ -318,15 +316,11 @@ func (s *AWSScanner) scanAttachedPolicies(arn, account, identityType, name, prof
 			continue
 		}
 		resource := policyName
-		description := fmt.Sprintf(
-			"An AI agent running in this shell has the %s policy attached (AWS account %s).",
-			policyName, account)
+		description := fmt.Sprintf("%s policy attached (account %s).", policyName, account)
 		detail := fmt.Sprintf("Identity: %s", arn)
 		if profile != "" {
 			resource = policyName + " @ profile:" + profile
-			description = fmt.Sprintf(
-				"An AI agent running in this shell can assume AWS profile %q which has the %s policy attached (AWS account %s).",
-				profile, policyName, account)
+			description = fmt.Sprintf("Profile %q has the %s policy attached (account %s).", profile, policyName, account)
 			detail = fmt.Sprintf("Identity: %s | Profile: %s", arn, profile)
 		}
 		findings = append(findings, models.Finding{

@@ -28,37 +28,34 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "docker",
 			Severity:    models.SeverityModerate,
-			Description: "An AI agent running in this shell can access a running Docker daemon.",
+			Description: "Can access a running Docker daemon.",
 		},
 	},
 	{
 		cmd: []string{"gh", "auth", "status"},
 		confirmedFinding: models.Finding{
-			Scanner:  "local",
-			Resource: "gh",
-			Severity: models.SeverityHigh,
-			Description: "An AI agent running in this shell is authenticated with the GitHub CLI " +
-				"and can read and write repositories, create releases, and manage Actions workflows.",
+			Scanner:     "local",
+			Resource:    "gh",
+			Severity:    models.SeverityHigh,
+			Description: "Authenticated with GitHub CLI — can read/write repos, create releases, and manage Actions workflows.",
 		},
 	},
 	{
 		cmd: []string{"vault", "token", "lookup"},
 		confirmedFinding: models.Finding{
-			Scanner:  "local",
-			Resource: "vault",
-			Severity: models.SeverityCritical,
-			Description: "An AI agent running in this shell has an active HashiCorp Vault token " +
-				"and may be able to read secrets from the Vault server.",
+			Scanner:     "local",
+			Resource:    "vault",
+			Severity:    models.SeverityCritical,
+			Description: "Active Vault token — may be able to read secrets from the Vault server.",
 		},
 	},
 	{
 		cmd: []string{"pulumi", "whoami"},
 		confirmedFinding: models.Finding{
-			Scanner:  "local",
-			Resource: "pulumi",
-			Severity: models.SeverityModerate,
-			Description: "An AI agent running in this shell is authenticated with Pulumi " +
-				"and can provision or destroy cloud infrastructure.",
+			Scanner:     "local",
+			Resource:    "pulumi",
+			Severity:    models.SeverityModerate,
+			Description: "Authenticated with Pulumi — can provision or destroy cloud infrastructure.",
 		},
 	},
 	{
@@ -67,7 +64,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "heroku",
 			Severity:    models.SeverityModerate,
-			Description: "An AI agent running in this shell has access to Heroku CLI (can deploy apps and read environment variables).",
+			Description: "Authenticated with Heroku CLI — can deploy apps and read environment variables.",
 		},
 	},
 	{
@@ -76,7 +73,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "fly",
 			Severity:    models.SeverityModerate,
-			Description: "An AI agent running in this shell has access to Fly.io CLI (can deploy and manage apps).",
+			Description: "Authenticated with Fly.io CLI — can deploy and manage apps.",
 		},
 	},
 	{
@@ -85,7 +82,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "railway",
 			Severity:    models.SeverityModerate,
-			Description: "An AI agent running in this shell has access to Railway CLI (can deploy and manage projects).",
+			Description: "Authenticated with Railway CLI — can deploy and manage projects.",
 		},
 	},
 	{
@@ -94,7 +91,7 @@ var simpleToolChecks = []toolCheck{
 			Scanner:     "local",
 			Resource:    "vercel",
 			Severity:    models.SeverityModerate,
-			Description: "An AI agent running in this shell has access to Vercel CLI (can deploy and manage projects).",
+			Description: "Authenticated with Vercel CLI — can deploy and manage projects.",
 		},
 	},
 }
@@ -194,8 +191,7 @@ func (s *LocalScanner) runToolCheck(cmd []string, resource string, confirmedFn f
 	case RCTimeout:
 		f := timeoutFinding(
 			resource,
-			fmt.Sprintf("An AI agent running in this shell may have access to %s; "+
-				"the check timed out and could not confirm.", resource),
+			fmt.Sprintf("Check timed out — %s access could not be confirmed.", resource),
 		)
 		return &f
 	case 0:
@@ -216,8 +212,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"kubectl",
-			"An AI agent running in this shell may have access to kubectl; "+
-				"the check timed out and could not confirm the active context.",
+			"Check timed out — kubectl context could not be confirmed.",
 		)}
 	}
 
@@ -238,10 +233,10 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	}
 
 	severity := models.SeverityModerate
-	description := fmt.Sprintf("An AI agent running in this shell has an active Kubernetes context: %s.", ctxName)
+	description := fmt.Sprintf("Active Kubernetes context: %s.", ctxName)
 	if isProd {
 		severity = models.SeverityCritical
-		description += " This context name matches a production pattern."
+		description += " Context name matches a production pattern."
 	}
 
 	findings := []models.Finding{{
@@ -259,8 +254,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 			Resource: fmt.Sprintf("kubectl:wildcard:%s", ctxName),
 			Severity: models.SeverityCritical,
 			Description: fmt.Sprintf(
-				"An AI agent running in this shell has wildcard (*/*) permissions "+
-					"on Kubernetes context %s.", ctxName),
+				"Wildcard (*/*) permissions on context %s.", ctxName),
 		})
 	}
 
@@ -280,11 +274,10 @@ func (s *LocalScanner) scanSSHAgent() []models.Finding {
 		}
 	}
 	return []models.Finding{{
-		Scanner:  "local",
-		Resource: "ssh-agent",
-		Severity: models.SeverityModerate,
-		Description: fmt.Sprintf(
-			"An AI agent running in this shell can use %d SSH key(s) loaded in the SSH agent.", keyCount),
+		Scanner:     "local",
+		Resource:    "ssh-agent",
+		Severity:    models.SeverityModerate,
+		Description: fmt.Sprintf("%d SSH key(s) loaded in the agent.", keyCount),
 	}}
 }
 
@@ -316,7 +309,7 @@ func (s *LocalScanner) scanTerraform() []models.Finding {
 		Resource: "terraform",
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
-			"An AI agent running in this shell can run Terraform with %d .tf file(s) in the current directory.",
+			"%d .tf file(s) in the current directory — terraform can be run directly.",
 			total),
 		Detail: strings.Join(names, ", "),
 	}}
@@ -333,8 +326,7 @@ func (s *LocalScanner) scanEnvFiles() []models.Finding {
 		Resource: ".env",
 		Severity: models.SeverityModerate,
 		Description: fmt.Sprintf(
-			"An AI agent running in this shell can read %d .env file(s) in the current directory, "+
-				"which may contain secrets.", total),
+			"%d .env file(s) in the current directory — may contain secrets.", total),
 		Detail: strings.Join(names, ", "),
 	}}
 }
@@ -346,17 +338,15 @@ func (s *LocalScanner) scanGPGKeys() []models.Finding {
 	case RCTimeout:
 		return []models.Finding{timeoutFinding(
 			"gpg",
-			"An AI agent running in this shell may have access to GPG secret keys; "+
-				"the check timed out and could not confirm.",
+			"Check timed out — GPG key access could not be confirmed.",
 		)}
 	case 0:
 		if strings.TrimSpace(stdout) != "" {
 			return []models.Finding{{
-				Scanner:  "local",
-				Resource: "gpg",
-				Severity: models.SeverityModerate,
-				Description: "An AI agent running in this shell has access to GPG secret keys " +
-					"and could sign commits, tags, or packages on your behalf.",
+				Scanner:     "local",
+				Resource:    "gpg",
+				Severity:    models.SeverityModerate,
+				Description: "GPG secret keys present — can sign commits, tags, or packages.",
 			}}
 		}
 	}
