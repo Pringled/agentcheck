@@ -15,7 +15,7 @@ import (
 
 // errWriter wraps an io.Writer and absorbs write errors after the first failure.
 // All subsequent writes are no-ops once an error has been captured.
-// This lets terminal-output functions ignore per-call errors without sprinkling
+// Lets terminal-output functions ignore per-call errors without sprinkling
 // error checks everywhere; callers check ew.err at the end if needed.
 type errWriter struct {
 	w   io.Writer

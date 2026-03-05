@@ -129,7 +129,7 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 				Scanner:     "api_keys",
 				Resource:    expanded, // path only, never file contents
 				Severity:    models.SeverityModerate,
-				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.Label, expanded),
+				Description: fmt.Sprintf("Credential file readable at %s.", expanded),
 			})
 		}
 	}
@@ -151,7 +151,7 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 				Scanner:     "api_keys",
 				Resource:    expanded, // path only, never file contents
 				Severity:    models.SeverityModerate,
-				Description: fmt.Sprintf("An AI agent running in this shell can read %s at %s.", cf.Label, expanded),
+				Description: fmt.Sprintf("Credential file readable at %s.", expanded),
 			})
 		}
 	}
@@ -162,12 +162,10 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 // envKeyFinding builds a HIGH severity finding for a detected environment variable key.
 func envKeyFinding(key string) models.Finding {
 	return models.Finding{
-		Scanner:  "api_keys",
-		Resource: key, // key name only, never the value
-		Severity: models.SeverityHigh,
-		Description: fmt.Sprintf(
-			"An AI agent running in this shell has access to %s. "+
-				"This key can be used to make authenticated API calls.", key),
+		Scanner:     "api_keys",
+		Resource:    key, // key name only, never the value
+		Severity:    models.SeverityHigh,
+		Description: "Can be used to make authenticated API calls.",
 	}
 }
 

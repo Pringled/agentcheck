@@ -23,6 +23,11 @@ const (
 // DefaultTimeout is the default command execution timeout.
 const DefaultTimeout = 10 * time.Second
 
+// maxConcurrency caps the number of goroutines that may run subprocesses in
+// parallel within a single scanner (e.g. GCP project IAM checks, AWS profile checks).
+// Prevents unbounded subprocess fan-out in large orgs.
+const maxConcurrency = 10
+
 // Scanner is the interface that every agentcheck scanner must implement.
 type Scanner interface {
 	Name() string

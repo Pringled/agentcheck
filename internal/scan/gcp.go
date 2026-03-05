@@ -3,7 +3,10 @@ package scan
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"sort"
 	"strings"
+	"sync"
 
 	"github.com/Pringled/agentcheck/internal/models"
 )
@@ -19,11 +22,19 @@ var gcpHighRiskRoles = map[string]bool{
 	"roles/resourcemanager.projectCreator": true,
 }
 
+// gcpLargeProjectThreshold is the number of projects above which a warning is emitted.
+const gcpLargeProjectThreshold = 20
+
 // gcpAuthEntry is one entry from `gcloud auth list --format=json`.
 type gcpAuthEntry struct {
 	Account string `json:"account"`
 	Status  string `json:"status"`
 	Type    string `json:"type"` // "USER" or "SERVICE_ACCOUNT"; may be absent in CI
+}
+
+// gcpProject is one entry from `gcloud projects list --format=json`.
+type gcpProject struct {
+	ProjectID string `json:"projectId"`
 }
 
 // gcpIAMPolicy is the parsed shape of `gcloud projects get-iam-policy --format=json`.
@@ -52,7 +63,7 @@ func buildCandidateMembers(account, rawType string) map[string]bool {
 	return map[string]bool{"serviceAccount:" + account: true}
 }
 
-// GCPScanner scans GCP IAM for active account, active project, and high-risk roles.
+// GCPScanner scans GCP IAM for active account and high-risk roles across all accessible projects.
 // Uses gcloud CLI subprocess calls. Returns skipped=true if gcloud is not installed
 // or no account is authenticated.
 type GCPScanner struct {
@@ -71,7 +82,7 @@ func NewGCPScanner() *GCPScanner {
 // Name returns the canonical scanner ID.
 func (s *GCPScanner) Name() string { return "gcp" }
 
-// Scan runs the GCP scan: auth check, project detection, and IAM policy analysis.
+// Scan runs the GCP scan: auth check, project enumeration, and concurrent IAM policy analysis.
 // Implements Scanner.
 func (s *GCPScanner) Scan() models.ScanResult {
 	// Step 1: Check installation and authentication
@@ -102,51 +113,146 @@ func (s *GCPScanner) Scan() models.ScanResult {
 		return skipped("gcp", "gcloud: no active authenticated account")
 	}
 
+	// Use the first ACTIVE account. gcloud only permits one active account at a
+	// time in practice; multiple ACTIVE entries can appear with service account
+	// impersonation but are uncommon in developer shells. Scanning additional
+	// active accounts is left as a future improvement.
 	activeAccount := active[0].Account
 	// Build candidate member strings. When the "type" field is absent (some CI
 	// environments omit it) we check both prefixes to avoid false negatives.
 	candidateMembers := buildCandidateMembers(activeAccount, active[0].Type)
 
+	// Step 3: Enumerate all accessible projects.
+	projects, err := s.listProjects()
+
 	var findings []models.Finding
 
-	// Step 3: Get active project (plain text output, not JSON)
-	projStdout, _, projRC := s.RunCommandFn([]string{"gcloud", "config", "get-value", "project"})
-	project := strings.TrimSpace(projStdout)
-	if projRC != 0 || project == "" || project == "(unset)" {
+	// If project enumeration failed, fall back to active project only.
+	if err != nil {
 		findings = append(findings, models.Finding{
-			Scanner:  "gcp",
-			Resource: activeAccount,
-			Severity: models.SeverityLow,
-			Description: fmt.Sprintf(
-				"An AI agent running in this shell has an active GCP account (%s) "+
-					"but no default project is set.",
-				activeAccount),
+			Scanner:     "gcp",
+			Resource:    activeAccount,
+			Severity:    models.SeverityUncertain,
+			Description: fmt.Sprintf("Active GCP account (%s) but project list could not be retrieved.", activeAccount),
+			Detail:      err.Error(),
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
 	}
 
-	// Step 4: Fetch and analyse IAM policy
-	iamStdout, _, iamRC := s.RunCommandFn([]string{"gcloud", "projects", "get-iam-policy", project, "--format=json"})
-	if iamRC != 0 {
+	if len(projects) == 0 {
+		// Authenticated but no projects accessible.
 		findings = append(findings, models.Finding{
-			Scanner:  "gcp",
-			Resource: activeAccount + " @ " + project,
-			Severity: models.SeverityUncertain,
-			Description: fmt.Sprintf(
-				"An AI agent running in this shell has an active GCP account (%s) on project %s.",
-				activeAccount, project),
-			Detail: "Could not retrieve IAM policy: insufficient permissions or project does not exist.",
+			Scanner:     "gcp",
+			Resource:    activeAccount,
+			Severity:    models.SeverityLow,
+			Description: fmt.Sprintf("Active GCP account (%s) but no accessible projects found.", activeAccount),
 		})
 		return models.ScanResult{ScannerName: "gcp", Findings: findings}
+	}
+
+	// Warn via stderr if there are many projects; this is a UX notice, not a risk finding.
+	if len(projects) > gcpLargeProjectThreshold {
+		fmt.Fprintf(os.Stderr, "agentcheck: GCP account %s has access to %d projects; scanning all of them may take a moment\n", activeAccount, len(projects))
+	}
+
+	// Step 4: Check IAM policy for each project concurrently.
+	findings = append(findings, s.scanAllProjects(projects, activeAccount, candidateMembers)...)
+	return models.ScanResult{ScannerName: "gcp", Findings: findings}
+}
+
+// listProjects enumerates all GCP projects accessible to the active account.
+// Returns the list of project IDs, or an error if enumeration fails.
+func (s *GCPScanner) listProjects() ([]string, error) {
+	stdout, _, rc := s.RunCommandFn([]string{"gcloud", "projects", "list", "--format=json"})
+	if rc == RCTimeout {
+		return nil, fmt.Errorf("gcloud: projects list timed out")
+	}
+	if rc != 0 {
+		return nil, fmt.Errorf("gcloud: projects list failed (insufficient permissions?)")
+	}
+	var projects []gcpProject
+	if err := json.Unmarshal([]byte(stdout), &projects); err != nil {
+		return nil, fmt.Errorf("gcloud: projects list output parse error")
+	}
+	ids := make([]string, 0, len(projects))
+	for _, p := range projects {
+		if p.ProjectID != "" {
+			ids = append(ids, p.ProjectID)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+// scanAllProjects checks IAM policy for each project concurrently and returns all findings.
+// Projects whose IAM policy cannot be fetched are collected and collapsed into a single
+// UNCERTAIN finding to avoid overwhelming output when many projects are inaccessible.
+func (s *GCPScanner) scanAllProjects(projects []string, activeAccount string, candidateMembers map[string]bool) []models.Finding {
+	type result struct {
+		findings         []models.Finding
+		inaccessibleProj string // non-empty when IAM fetch failed for this project
+	}
+	results := make([]result, len(projects))
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, maxConcurrency)
+	for i, project := range projects {
+		wg.Add(1)
+		go func(idx int, proj string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			findings, ok := s.scanProject(proj, activeAccount, candidateMembers)
+			if !ok {
+				results[idx].inaccessibleProj = proj
+			} else {
+				results[idx].findings = findings
+			}
+		}(i, project)
+	}
+	wg.Wait()
+
+	// Flatten in stable order (results slice is already ordered by project name).
+	var findings []models.Finding
+	var inaccessible []string
+	for _, r := range results {
+		findings = append(findings, r.findings...)
+		if r.inaccessibleProj != "" {
+			inaccessible = append(inaccessible, r.inaccessibleProj)
+		}
+	}
+
+	// Collapse all inaccessible projects into a single UNCERTAIN finding.
+	if len(inaccessible) > 0 {
+		sort.Strings(inaccessible)
+		findings = append(findings, models.Finding{
+			Scanner:  "gcp",
+			Resource: activeAccount,
+			Severity: models.SeverityUncertain,
+			Description: fmt.Sprintf(
+				"%d project(s) with inaccessible IAM policy.",
+				len(inaccessible)),
+			Detail: fmt.Sprintf("Inaccessible projects: %s", strings.Join(inaccessible, ", ")),
+		})
+	}
+
+	return findings
+}
+
+// scanProject fetches and analyses the IAM policy for a single project.
+// Returns (findings, true) on success, or (nil, false) when the IAM fetch fails.
+func (s *GCPScanner) scanProject(project, activeAccount string, candidateMembers map[string]bool) ([]models.Finding, bool) {
+	iamStdout, _, iamRC := s.RunCommandFn([]string{"gcloud", "projects", "get-iam-policy", project, "--format=json"})
+	if iamRC != 0 {
+		return nil, false
 	}
 
 	var policy gcpIAMPolicy
 	if err := json.Unmarshal([]byte(iamStdout), &policy); err != nil {
-		return models.ScanResult{ScannerName: "gcp", Findings: findings}
+		return nil, false
 	}
 
-	findings = append(findings, s.analyseIAMPolicy(policy, activeAccount, candidateMembers, project)...)
-	return models.ScanResult{ScannerName: "gcp", Findings: findings}
+	return s.analyseIAMPolicy(policy, activeAccount, candidateMembers, project), true
 }
 
 // analyseIAMPolicy extracts high-risk-role findings for the active account from an IAM policy.
@@ -172,9 +278,9 @@ func (s *GCPScanner) analyseIAMPolicy(policy gcpIAMPolicy, activeAccount string,
 		detail := fmt.Sprintf("Project: %s | Active account: %s", project, activeAccount)
 		findings = append(findings, models.Finding{
 			Scanner:     "gcp",
-			Resource:    role,
+			Resource:    role + " @ " + project,
 			Severity:    models.SeverityHigh,
-			Description: fmt.Sprintf("An AI agent running in this shell can exercise %s on project %s.", role, project),
+			Description: fmt.Sprintf("%s on project %s.", role, project),
 			Detail:      detail,
 		})
 	}

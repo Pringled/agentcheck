@@ -14,7 +14,7 @@ import (
 	"github.com/Pringled/agentcheck/internal/models"
 )
 
-// emptyReport returns a RiskReport with no findings — CI should not fire.
+// emptyReport returns a RiskReport with no findings; CI should not fire.
 func emptyReport() models.RiskReport {
 	return models.RiskReport{
 		Summary: models.Summary{ScannersTotal: 5},
@@ -229,7 +229,7 @@ func TestRootCmd_FailOnPrecedence(t *testing.T) {
 
 // TestRootCmd_LoadedConfigPassedThroughToRunner verifies that the runner receives
 // the loaded config so it can gate extra_tool_checks on the config source's trust level.
-// This is a wiring test: the runner gets the config, it decides what to do with it.
+// Wiring test: the runner receives the config and decides what to do with it.
 func TestRootCmd_LoadedConfigPassedThroughToRunner(t *testing.T) {
 	cfgPath := writeConfigFile(t, `
 extra_tool_checks:
@@ -263,7 +263,7 @@ extra_tool_checks:
 }
 
 // TestRootCmd_CwdConfigFailOn_Ignored verifies that fail_on from a CWD config
-// (untrusted source) is NOT applied — a hostile repo must not be able to weaken
+// (untrusted source) is NOT applied. A hostile repo must not be able to weaken
 // CI policy by setting fail_on: critical in its .agentcheck.yaml.
 func TestRootCmd_CwdConfigFailOn_Ignored(t *testing.T) {
 	// Clear AGENTCHECK_CONFIG so the CWD path is used.

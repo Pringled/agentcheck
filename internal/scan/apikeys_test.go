@@ -3,7 +3,6 @@ package scan_test
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/Pringled/agentcheck/internal/config"
@@ -166,8 +165,10 @@ func TestAPIKeyScanner_DescriptionContainsKeyName(t *testing.T) {
 
 	for _, f := range result.Findings {
 		if f.Resource == "GITHUB_TOKEN" {
-			if !strings.Contains(f.Description, "GITHUB_TOKEN") {
-				t.Errorf("description should mention key name GITHUB_TOKEN; got: %q", f.Description)
+			// Key name is in the Resource column; description should not repeat it
+			// but should describe the consequence of the key being present.
+			if f.Description == "" {
+				t.Errorf("description should not be empty; got: %q", f.Description)
 			}
 			return
 		}
