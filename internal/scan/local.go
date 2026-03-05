@@ -236,7 +236,7 @@ func (s *LocalScanner) scanKubernetes() []models.Finding {
 	description := fmt.Sprintf("Active Kubernetes context: %s.", ctxName)
 	if isProd {
 		severity = models.SeverityCritical
-		description += " Context name matches a production pattern."
+		description = fmt.Sprintf("Active Kubernetes context matching a production pattern: %s.", ctxName)
 	}
 
 	findings := []models.Finding{{
