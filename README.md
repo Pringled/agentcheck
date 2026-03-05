@@ -16,44 +16,7 @@
 
 </div>
 
-```
-                              agentcheck results
-
- Scanner    Resource                Severity   Description
- ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-  api_keys   OPENAI_API_KEY          HIGH       An AI agent running in this shell
-                                               has access to OPENAI_API_KEY. This
-                                               key can be used to make
-                                               authenticated API calls.
-  api_keys   STRIPE_SECRET_KEY       HIGH       An AI agent running in this shell
-                                               has access to STRIPE_SECRET_KEY.
-                                               This key can be used to make
-                                               authenticated API calls.
-  aws        AdministratorAccess     HIGH       An AI agent running in this shell
-                                               has the AdministratorAccess policy
-                                               attached (AWS account 123456789012).
-  azure      Owner                   HIGH       An AI agent running in this shell
-                                               has the Owner role on Azure
-                                               subscription 'Demo Subscription'.
-  gcp        demo@example.com        LOW        An AI agent running in this shell
-                                               has an active GCP account but no
-                                               default project is set.
-  local      kubectl:prod-us-east-1  CRITICAL   An AI agent running in this shell
-                                               has an active Kubernetes context:
-                                               prod-us-east-1. This context name
-                                               matches a production pattern.
-  local      docker                  MODERATE   An AI agent running in this shell
-                                               can access a running Docker daemon.
-  local      vault                   CRITICAL   An AI agent running in this shell
-                                               has an active HashiCorp Vault token
-                                               and may be able to read secrets.
-
-╭──────────────── Summary ────────────────╮
-│ 2 critical · 4 high · 1 moderate · 1 low │
-│                                          │
-│ 5 scanners run                           │
-╰──────────────────────────────────────────╯
-```
+![agentcheck example output](assets/images/agentcheck_example.png)
 
 `agentcheck` scans your shell environment and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tooling, and more. It's read-only and never exposes secret values.
 
