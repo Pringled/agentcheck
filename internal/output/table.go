@@ -63,7 +63,7 @@ func severityStyle(s models.Severity) lipgloss.Style {
 
 // terminalWidth returns the current terminal width, falling back to 120.
 func terminalWidth() int {
-	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 {
+	if w, _, err := term.GetSize(int(os.Stdout.Fd())); err == nil && w > 0 { //nolint:gosec // G115: fd is always a small non-negative integer; overflow is impossible
 		return w
 	}
 	return 120
