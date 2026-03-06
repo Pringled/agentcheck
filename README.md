@@ -8,17 +8,17 @@ agentcheck is a fast, read-only tool that scans your shell and reports what an A
 
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
-  <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
-  <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
-</picture>
-
 <a href="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml"><img src="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://goreportcard.com/report/github.com/Pringled/agentcheck"><img src="https://goreportcard.com/badge/github.com/Pringled/agentcheck" alt="Go Report Card"></a>
 <a href="https://github.com/Pringled/agentcheck/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentcheck?color=%23007ec6&label=release" alt="Latest release"></a>
 <a href="https://github.com/Pringled/agentcheck/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
 <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
+
+<picture>
+  <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
+  <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
+  <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
+</picture>
 
 </div>
 
