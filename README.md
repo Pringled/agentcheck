@@ -1,14 +1,14 @@
+<div align="center">
+
 # agentcheck
 
-Scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more. Read-only, no secrets exposed.
+agentcheck is a fast, read-only tool that scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more.
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
   <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
   <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
 </picture>
-
-<div align="center">
 
 <a href="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml"><img src="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 <a href="https://goreportcard.com/report/github.com/Pringled/agentcheck"><img src="https://goreportcard.com/badge/github.com/Pringled/agentcheck" alt="Go Report Card"></a>
