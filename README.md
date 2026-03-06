@@ -1,18 +1,24 @@
+<div align="center">
+
 # agentcheck
 
-Scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more. Read-only, no secrets exposed.
+<a href="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml"><img src="https://github.com/Pringled/agentcheck/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="https://goreportcard.com/report/github.com/Pringled/agentcheck"><img src="https://goreportcard.com/badge/github.com/Pringled/agentcheck" alt="Go Report Card"></a>
+<a href="https://github.com/Pringled/agentcheck/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentcheck?color=%23007ec6&label=release" alt="Latest release"></a>
+<a href="https://github.com/Pringled/agentcheck/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
+<a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
+
+</div>
+
+agentcheck is a fast, read-only tool that scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more.
+
+<div align="center">
 
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
   <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
   <img alt="agentcheck example output" src="assets/images/agentcheck_example_dark.png">
 </picture>
-
-<div align="center">
-
-<a href="https://github.com/Pringled/agentcheck/releases"><img src="https://img.shields.io/github/v/release/Pringled/agentcheck?color=%23007ec6&label=release" alt="Latest release"></a>
-<a href="https://github.com/Pringled/agentcheck/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="License - MIT"></a>
-<a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
 
 </div>
 
@@ -37,7 +43,7 @@ agentcheck
 | Azure      | Active subscription and Owner / Contributor role assignments      |
 | API Keys   | 40+ env vars and credential files (OpenAI, Stripe, GitHub, etc.) |
 | Kubernetes | Active context, whether it points at a prod cluster               |
-| Local      | Docker daemon, SSH keys, Terraform state, .env files             |
+| Local      | Docker daemon, SSH keys, Terraform config files, .env files             |
 
 Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` findings (checks that timed out) are shown separately and never trigger CI failure.
 
@@ -49,7 +55,7 @@ Every finding is tagged `LOW`, `MODERATE`, `HIGH`, or `CRITICAL`. `UNCERTAIN` fi
 |----------|----------|---------|
 | `CRITICAL` | Unrestricted access that cannot be further scoped or constrained. | AWS root credentials; active Vault token; kubectl pointed at a prod cluster; wildcard Kubernetes permissions |
 | `HIGH` | Confirmed access to something dangerous, but scoped to a service, project, or account. | AWS `AdministratorAccess` policy; GCP `roles/owner` on a project; Azure `Owner` role; API keys (OpenAI, Stripe, etc.) |
-| `MODERATE` | Access that could cause harm or enable lateral movement, but requires additional steps or has limited direct impact. | Docker daemon access; SSH keys loaded; Terraform state in working directory; credential files on disk |
+| `MODERATE` | Access that could cause harm or enable lateral movement, but requires additional steps or has limited direct impact. | Docker daemon access; SSH keys loaded; Terraform config files in working directory; credential files on disk |
 | `LOW` | Authenticated but no meaningful permissions found. | GCP account active with no project or roles |
 | `UNCERTAIN` | Check timed out or could not complete. Never triggers CI failure. | IAM policy retrieval timeout; API call failed |
 
@@ -172,10 +178,15 @@ A project-root `.agentcheck.yaml` is **untrusted**. A hostile repository must no
 ## Install
 
 ```bash
-# Homebrew
-brew install Pringled/tap/agentcheck
+# Homebrew (macOS/Linux)
+brew tap Pringled/tap
+brew install agentcheck
 
-# or download a binary from https://github.com/Pringled/agentcheck/releases
+# Go install
+go install github.com/Pringled/agentcheck@latest
+
+# Direct download
+# https://github.com/Pringled/agentcheck/releases
 
 # Build from source
 git clone https://github.com/Pringled/agentcheck.git

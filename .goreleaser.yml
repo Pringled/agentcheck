@@ -62,6 +62,7 @@ brews:
     repository:
       owner: Pringled
       name: homebrew-tap
+      branch: main
       # Uses HOMEBREW_TAP_TOKEN secret from GitHub Actions
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     directory: Formula

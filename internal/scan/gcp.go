@@ -127,7 +127,7 @@ func (s *GCPScanner) Scan() models.ScanResult {
 
 	var findings []models.Finding
 
-	// If project enumeration failed, fall back to active project only.
+	// If project enumeration failed, return an UNCERTAIN finding.
 	if err != nil {
 		findings = append(findings, models.Finding{
 			Scanner:     "gcp",
