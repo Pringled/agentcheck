@@ -2,6 +2,12 @@
 
 # agentcheck
 
+</div>
+
+agentcheck is a fast, read-only tool that scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more.
+
+<div align="center">
+
 <picture>
   <source media="(prefers-color-scheme: light)" srcset="assets/images/agentcheck_example_light.png">
   <source media="(prefers-color-scheme: dark)"  srcset="assets/images/agentcheck_example_dark.png">
@@ -15,8 +21,6 @@
 <a href="https://go.dev/"><img src="https://img.shields.io/badge/Go-1.24+-00ADD8?logo=go&logoColor=white" alt="Go version"></a>
 
 </div>
-
-agentcheck is a fast, read-only tool that scans your shell and reports what an AI agent could access: cloud IAM, API keys, Kubernetes, local tools, and more.
 
 ## Quickstart
 
