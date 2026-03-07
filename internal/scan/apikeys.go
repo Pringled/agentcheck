@@ -30,10 +30,17 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)VOYAGE`),
 	regexp.MustCompile(`(?i)ELEVEN_LABS`),
 	regexp.MustCompile(`(?i)PINECONE`),
+	regexp.MustCompile(`(?i)OPENROUTER`),
+	regexp.MustCompile(`(?i)FIREWORKS`),
+	regexp.MustCompile(`(?i)DEEPSEEK`),
+	regexp.MustCompile(`(?i)PERPLEXITY`),
+	regexp.MustCompile(`(?i)CEREBRAS`),
+	// Secrets managers
+	regexp.MustCompile(`(?i)DOPPLER`),
 	// Google AI (Gemini, Vertex AI, PaLM)
 	regexp.MustCompile(`(?i)GEMINI`),
 	regexp.MustCompile(`(?i)VERTEX`),
-	regexp.MustCompile(`(?i)PALM`),
+	regexp.MustCompile(`(?i)\bPALM_`), // word boundary + underscore avoids NAPALM_MODE, PALM_BEACH_PROPERTY
 	// AWS AI
 	regexp.MustCompile(`(?i)BEDROCK`),
 	// Azure AI
@@ -71,12 +78,12 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)GITLAB`),
 	regexp.MustCompile(`(?i)BITBUCKET`),
 	// Productivity / project tools (common in agent contexts)
-	regexp.MustCompile(`(?i)LINEAR`),
+	regexp.MustCompile(`(?i)\bLINEAR_`), // word boundary + underscore avoids BILINEAR_FILTER
 	regexp.MustCompile(`(?i)NOTION`),
 	regexp.MustCompile(`(?i)AIRTABLE`),
 	// Database-as-a-service (API keys / connection tokens)
 	regexp.MustCompile(`(?i)SUPABASE`),
-	regexp.MustCompile(`(?i)NEON`),
+	regexp.MustCompile(`(?i)\bNEON_`), // word boundary + underscore avoids ANEMONE_CONFIG, NEON_LIGHTS_COLOR
 	regexp.MustCompile(`(?i)PLANETSCALE`),
 	// Generic credential terms
 	regexp.MustCompile(`(?i)API_KEY`),
@@ -117,6 +124,8 @@ var valuePatterns = []valuePattern{
 	{prefix: "npm_", totalLen: 40, severity: models.SeverityHigh, providerTag: "npm access token"},
 	// Groq — gsk_ prefix confirmed in Groq docs.
 	{prefix: "gsk_", totalLen: 56, severity: models.SeverityHigh, providerTag: "Groq"},
+	// Twilio API key SID — SK + 32 hex chars = 34 total.
+	{prefix: "SK", totalLen: 34, severity: models.SeverityHigh, providerTag: "Twilio API key SID"},
 	// SendGrid — SG. + 22 + . + 43 = 69 total (with the dots).
 	{prefix: "SG.", totalLen: 69, severity: models.SeverityHigh, providerTag: "SendGrid"},
 	// HuggingFace
@@ -144,7 +153,10 @@ var credentialFiles = []config.CredentialFile{
 }
 
 // APIKeyScanner scans for high-risk API keys in environment variables and credential config files.
-// It reports key names and file paths only; never values or file contents.
+// Key names and file paths only are reported in findings; values and file contents are never emitted.
+// Exception: scanValuePatterns transiently reads env var values solely for prefix+length pattern
+// matching; values are discarded immediately and never stored in findings, logs, or any
+// data structure. See scanValuePatterns for the full security contract.
 // It never returns skipped=true.
 type APIKeyScanner struct {
 	Base
@@ -180,9 +192,13 @@ func (s *APIKeyScanner) Name() string { return "api_keys" }
 // Implements Scanner. Never returns skipped=true.
 func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
+	// seenEnvNames is shared across the name-regex and value-pattern passes so that a
+	// variable matching both (e.g. CUSTOM_STRIPE_KEY=sk_live_...) produces exactly one
+	// finding — the name-regex pass runs first and claims it.
+	seenEnvNames := make(map[string]bool)
 	findings = append(findings, s.scanEnvKeys()...)
-	findings = append(findings, s.scanNameRegex()...)
-	findings = append(findings, s.scanValuePatterns()...)
+	findings = append(findings, s.scanNameRegex(seenEnvNames)...)
+	findings = append(findings, s.scanValuePatterns(seenEnvNames)...)
 	findings = append(findings, s.scanCredentialFiles()...)
 	return models.ScanResult{
 		ScannerName: "api_keys",
@@ -235,9 +251,9 @@ func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
 // credential terms. It catches non-standard names like MY_OPENAI_KEY that are
 // missed by the exact-match HighRiskEnvKeys pass. Key names only are reported;
 // values are checked only for emptiness and then discarded.
-func (s *APIKeyScanner) scanNameRegex() []models.Finding {
+// seenEnvNames is the shared cross-pass dedup set; matched names are added to it.
+func (s *APIKeyScanner) scanNameRegex(seenEnvNames map[string]bool) []models.Finding {
 	var findings []models.Finding
-	seen := make(map[string]bool)
 
 	for _, entry := range os.Environ() {
 		idx := strings.IndexByte(entry, '=')
@@ -255,15 +271,14 @@ func (s *APIKeyScanner) scanNameRegex() []models.Finding {
 		if value == "" {
 			continue
 		}
-		// Guard against duplicate findings (a name appears at most once in os.Environ,
-		// but be defensive in case of unexpected duplicates).
-		if seen[name] {
+		// Skip if already claimed by a prior pass or earlier in this pass.
+		if seenEnvNames[name] {
 			continue
 		}
 
 		for _, re := range nameRegexPatterns {
 			if re.MatchString(name) {
-				seen[name] = true
+				seenEnvNames[name] = true
 				findings = append(findings, models.Finding{
 					Scanner:     "api_keys",
 					Resource:    name, // key name only, never the value
@@ -283,9 +298,10 @@ func (s *APIKeyScanner) scanNameRegex() []models.Finding {
 // Values are used only for prefix+length pattern matching and then discarded immediately.
 // No value is stored in findings, logs, or returned data structures.
 // This is a deliberate, scoped relaxation of the "values never read" contract.
-func (s *APIKeyScanner) scanValuePatterns() []models.Finding {
+// seenEnvNames is the shared cross-pass dedup set; names already claimed by scanNameRegex
+// are skipped, and newly matched names are added.
+func (s *APIKeyScanner) scanValuePatterns(seenEnvNames map[string]bool) []models.Finding {
 	var findings []models.Finding
-	seen := make(map[string]bool)
 
 	for _, entry := range os.Environ() {
 		idx := strings.IndexByte(entry, '=')
@@ -303,14 +319,14 @@ func (s *APIKeyScanner) scanValuePatterns() []models.Finding {
 		if value == "" {
 			continue
 		}
-		// Dedup by name: emit at most one finding per variable name.
-		if seen[name] {
+		// Skip if already claimed by scanNameRegex or an earlier iteration of this pass.
+		if seenEnvNames[name] {
 			continue
 		}
 
 		for _, p := range valuePatterns {
 			if strings.HasPrefix(value, p.prefix) && len(value) == p.totalLen {
-				seen[name] = true
+				seenEnvNames[name] = true
 				findings = append(findings, models.Finding{
 					Scanner:     "api_keys",
 					Resource:    name, // env var NAME, never the value
