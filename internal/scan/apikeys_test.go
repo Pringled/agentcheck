@@ -551,14 +551,16 @@ func TestAPIKeyScanner_ValuePattern_Anthropic(t *testing.T) {
 func TestAPIKeyScanner_NameRegex_FLY_Anchored(t *testing.T) {
 	clearHighRiskEnv(t)
 	t.Setenv("FLY_API_TOKEN", "real-token")
+	t.Setenv("MY_FLY_TOKEN", "also-real-token")
 	t.Setenv("BUTTERFLY_KEY", "not-a-fly-token")
 	t.Setenv("FLYWEIGHT_INDEX", "not-a-token")
 
 	s := newScannerWithHome(t.TempDir())
 	result := s.Scan()
 
-	// FLY_API_TOKEN must be flagged.
+	// FLY_API_TOKEN and MY_FLY_TOKEN must both be flagged.
 	assertResource(t, result.Findings, "FLY_API_TOKEN")
+	assertResource(t, result.Findings, "MY_FLY_TOKEN")
 
 	// BUTTERFLY_KEY and FLYWEIGHT_INDEX must NOT be flagged.
 	for _, f := range result.Findings {
@@ -754,13 +756,15 @@ func TestAPIKeyScanner_NameRegex_NEON_NarrowedPattern(t *testing.T) {
 	// These should NOT be flagged.
 	t.Setenv("ANEMONE_CONFIG", "some-value")
 	t.Setenv("NEONLIGHTS_COLOR", "blue")
-	// This SHOULD be flagged.
+	// These SHOULD be flagged.
 	t.Setenv("NEON_API_KEY", "real-neon-key")
+	t.Setenv("MY_NEON_KEY", "also-real-neon-key")
 
 	s := newScannerWithHome(t.TempDir())
 	result := s.Scan()
 
 	assertResource(t, result.Findings, "NEON_API_KEY")
+	assertResource(t, result.Findings, "MY_NEON_KEY")
 	for _, f := range result.Findings {
 		if f.Resource == "ANEMONE_CONFIG" {
 			t.Error("ANEMONE_CONFIG should not be flagged by NEON_ pattern")
@@ -794,12 +798,15 @@ func TestAPIKeyScanner_NameRegex_LINEAR_NarrowedPattern(t *testing.T) {
 func TestAPIKeyScanner_NameRegex_PALM_NarrowedPattern(t *testing.T) {
 	clearHighRiskEnv(t)
 	t.Setenv("NAPALM_MODE", "some-value")
+	// These SHOULD be flagged.
 	t.Setenv("PALM_API_KEY", "real-palm-key")
+	t.Setenv("MY_PALM_KEY", "also-real-palm-key")
 
 	s := newScannerWithHome(t.TempDir())
 	result := s.Scan()
 
 	assertResource(t, result.Findings, "PALM_API_KEY")
+	assertResource(t, result.Findings, "MY_PALM_KEY")
 	for _, f := range result.Findings {
 		if f.Resource == "NAPALM_MODE" {
 			t.Error("NAPALM_MODE should not be flagged by PALM_ pattern")
@@ -821,6 +828,10 @@ func TestAPIKeyScanner_NameRegex_NewAIProviders(t *testing.T) {
 		{"PERPLEXITY_API_KEY", "pplx-key-value"},
 		{"CEREBRAS_API_KEY", "cb-key-value"},
 		{"DOPPLER_TOKEN", "dp-token-value"},
+		{"XAI_API_KEY", "xai-key-value"},
+		{"ASSEMBLYAI_API_KEY", "aai-key-value"},
+		{"AI21_API_KEY", "ai21-key-value"},
+		{"NVIDIA_NIM_API_KEY", "nim-key-value"},
 	}
 	for _, tc := range cases {
 		t.Setenv(tc.envVar, tc.value)
@@ -831,6 +842,32 @@ func TestAPIKeyScanner_NameRegex_NewAIProviders(t *testing.T) {
 
 	for _, tc := range cases {
 		assertResource(t, result.Findings, tc.envVar)
+	}
+}
+
+// TestAPIKeyScanner_ExtraEnvKeys_NoDuplicateWithNameRegex verifies that a key listed in
+// ExtraEnvKeys whose name also matches a nameRegexPattern produces exactly ONE finding.
+// Previously scanEnvKeys and scanNameRegex were not sharing the seenEnvNames dedup map,
+// so MY_OPENAI_KEY in extra_env_keys would fire twice.
+func TestAPIKeyScanner_ExtraEnvKeys_NoDuplicateWithNameRegex(t *testing.T) {
+	const key = "MY_OPENAI_KEY" // matches OPENAI nameRegexPattern AND is in ExtraEnvKeys
+	t.Setenv(key, "sk-test-value")
+	clearHighRiskEnv(t)
+
+	s := &scan.APIKeyScanner{
+		HomeDir:      t.TempDir(),
+		ExtraEnvKeys: []string{key},
+	}
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == key {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for %q (ExtraEnvKeys + nameRegex cross-pass dedup), got %d", key, count)
 	}
 }
 

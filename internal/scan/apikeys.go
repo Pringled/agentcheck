@@ -35,12 +35,16 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)DEEPSEEK`),
 	regexp.MustCompile(`(?i)PERPLEXITY`),
 	regexp.MustCompile(`(?i)CEREBRAS`),
+	regexp.MustCompile(`(?i)XAI`),
+	regexp.MustCompile(`(?i)ASSEMBLYAI`),
+	regexp.MustCompile(`(?i)AI21`),
+	regexp.MustCompile(`(?i)NVIDIA_NIM`),
 	// Secrets managers
 	regexp.MustCompile(`(?i)DOPPLER`),
 	// Google AI (Gemini, Vertex AI, PaLM)
 	regexp.MustCompile(`(?i)GEMINI`),
 	regexp.MustCompile(`(?i)VERTEX`),
-	regexp.MustCompile(`(?i)\bPALM_`), // word boundary + underscore avoids NAPALM_MODE, PALM_BEACH_PROPERTY
+	regexp.MustCompile(`(?i)(^|_)PALM_`), // (^|_) avoids NAPALM_MODE while matching MY_PALM_KEY
 	// AWS AI
 	regexp.MustCompile(`(?i)BEDROCK`),
 	// Azure AI
@@ -72,7 +76,7 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)CLOUDFLARE`),
 	regexp.MustCompile(`(?i)HEROKU`),
 	regexp.MustCompile(`(?i)RAILWAY`),
-	regexp.MustCompile(`(?i)\bFLY_`), // word boundary prevents false positives (BUTTERFLY_KEY)
+	regexp.MustCompile(`(?i)(^|_)FLY_`), // (^|_) avoids BUTTERFLY_KEY, FLYWEIGHT_INDEX while matching MY_FLY_TOKEN
 	// Source control
 	regexp.MustCompile(`(?i)GITHUB`),
 	regexp.MustCompile(`(?i)GITLAB`),
@@ -83,7 +87,7 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)AIRTABLE`),
 	// Database-as-a-service (API keys / connection tokens)
 	regexp.MustCompile(`(?i)SUPABASE`),
-	regexp.MustCompile(`(?i)\bNEON_`), // word boundary + underscore avoids ANEMONE_CONFIG, NEON_LIGHTS_COLOR
+	regexp.MustCompile(`(?i)(^|_)NEON_`), // (^|_) avoids ANEMONE_CONFIG, NEONLIGHTS_COLOR while matching MY_NEON_KEY
 	regexp.MustCompile(`(?i)PLANETSCALE`),
 	// Generic credential terms
 	regexp.MustCompile(`(?i)API_KEY`),
@@ -194,11 +198,15 @@ func (s *APIKeyScanner) Name() string { return "api_keys" }
 // Implements Scanner. Never returns skipped=true.
 func (s *APIKeyScanner) Scan() models.ScanResult {
 	var findings []models.Finding
-	// seenEnvNames is shared across the name-regex and value-pattern passes so that a
-	// variable matching both (e.g. CUSTOM_STRIPE_KEY=sk_live_...) produces exactly one
-	// finding — the name-regex pass runs first and claims it.
+	// seenEnvNames is shared across all three env-scanning passes so that any variable
+	// claimed by an earlier pass is not re-reported by a later one. Order:
+	//   1. scanEnvKeys  — exact-match built-in + user-configured extra keys
+	//   2. scanNameRegex — name-pattern heuristics (MY_OPENAI_KEY etc.)
+	//   3. scanValuePatterns — prefix+length value matching
+	// A variable in ExtraEnvKeys that also matches a nameRegex pattern therefore produces
+	// exactly one finding (from scanEnvKeys, the highest-priority pass).
 	seenEnvNames := make(map[string]bool)
-	findings = append(findings, s.scanEnvKeys()...)
+	findings = append(findings, s.scanEnvKeys(seenEnvNames)...)
 	findings = append(findings, s.scanNameRegex(seenEnvNames)...)
 	findings = append(findings, s.scanValuePatterns(seenEnvNames)...)
 	findings = append(findings, s.scanCredentialFiles()...)
@@ -210,7 +218,9 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 
 // scanEnvKeys checks built-in and extra environment variable key names for presence.
 // Key names only are reported; values are never read or stored.
-func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
+// seenEnvNames is the shared cross-pass dedup set; matched names are added to it so
+// that scanNameRegex and scanValuePatterns will skip variables already claimed here.
+func (s *APIKeyScanner) scanEnvKeys(seenEnvNames map[string]bool) []models.Finding {
 	var findings []models.Finding
 
 	// KEYS-01: Built-in high-risk env vars (sorted for deterministic output).
@@ -222,6 +232,7 @@ func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
 	for _, key := range keys {
 		if val := os.Getenv(key); val != "" {
 			_ = val // value is intentionally discarded; presence only
+			seenEnvNames[key] = true
 			findings = append(findings, envKeyFinding(key))
 		}
 	}
@@ -235,12 +246,13 @@ func (s *APIKeyScanner) scanEnvKeys() []models.Finding {
 		copy(extraKeys, s.ExtraEnvKeys)
 		sort.Strings(extraKeys)
 		for _, key := range extraKeys {
-			if HighRiskEnvKeys[key] || seenExtra[key] {
-				continue // already covered by built-in check or earlier extra
+			if HighRiskEnvKeys[key] || seenExtra[key] || seenEnvNames[key] {
+				continue // already covered by built-in check, earlier extra, or another pass
 			}
 			seenExtra[key] = true
 			if val := os.Getenv(key); val != "" {
 				_ = val // value is intentionally discarded; presence only
+				seenEnvNames[key] = true
 				findings = append(findings, envKeyFinding(key))
 			}
 		}
