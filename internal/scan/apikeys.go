@@ -16,7 +16,7 @@ import (
 // credentialSuffixRe matches env var names that contain a credential-related term.
 // Provider name patterns require this suffix to avoid false positives on non-credential
 // vars like GITHUB_WORKSPACE or OPENAI_BASE_URL.
-var credentialSuffixRe = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|CRED)`)
+var credentialSuffixRe = regexp.MustCompile(`(?i)(^|_)(KEY|TOKEN|SECRET|PASSWORD|CRED)(S?)(_|$)`)
 
 // providerNamePatterns matches env var names containing a known provider keyword.
 // These only produce a finding when the name also matches credentialSuffixRe.
@@ -39,7 +39,7 @@ var providerNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)DEEPSEEK`),
 	regexp.MustCompile(`(?i)PERPLEXITY`),
 	regexp.MustCompile(`(?i)CEREBRAS`),
-	regexp.MustCompile(`(?i)XAI`),
+	regexp.MustCompile(`(?i)(^|_)XAI_`), // (^|_) avoids TAXI_KEY, PROXAI_TOKEN while matching XAI_API_KEY, MY_XAI_KEY
 	regexp.MustCompile(`(?i)ASSEMBLYAI`),
 	regexp.MustCompile(`(?i)AI21`),
 	regexp.MustCompile(`(?i)NVIDIA_NIM`),
