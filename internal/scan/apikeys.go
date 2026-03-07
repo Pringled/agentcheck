@@ -230,28 +230,22 @@ func (s *APIKeyScanner) scanEnvKeys(seenEnvNames map[string]bool) []models.Findi
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		if val := os.Getenv(key); val != "" {
-			_ = val // value is intentionally discarded; presence only
+		if os.Getenv(key) != "" {
 			seenEnvNames[key] = true
 			findings = append(findings, envKeyFinding(key))
 		}
 	}
 
 	// Extra env keys from user config (sorted for deterministic output).
-	// Skip any that are already in the built-in set or seen earlier in the extras
-	// list to avoid duplicate findings.
 	if len(s.ExtraEnvKeys) > 0 {
-		seenExtra := make(map[string]bool, len(s.ExtraEnvKeys))
 		extraKeys := make([]string, len(s.ExtraEnvKeys))
 		copy(extraKeys, s.ExtraEnvKeys)
 		sort.Strings(extraKeys)
 		for _, key := range extraKeys {
-			if HighRiskEnvKeys[key] || seenExtra[key] || seenEnvNames[key] {
-				continue // already covered by built-in check, earlier extra, or another pass
+			if HighRiskEnvKeys[key] || seenEnvNames[key] {
+				continue
 			}
-			seenExtra[key] = true
-			if val := os.Getenv(key); val != "" {
-				_ = val // value is intentionally discarded; presence only
+			if os.Getenv(key) != "" {
 				seenEnvNames[key] = true
 				findings = append(findings, envKeyFinding(key))
 			}
@@ -365,36 +359,18 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 	// If home directory cannot be resolved, skip all ~-based paths to avoid
 	// scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()
-	// seenPath is shared across built-in and extra loops so that an extra path
-	// duplicating a built-in (e.g. ~/.netrc in both lists) produces only one finding.
-	seenPath := make(map[string]bool)
-	for _, cf := range credentialFiles {
+	// Combine built-in and extra credential files into a single pass.
+	// seenPath deduplicates so that an extra path duplicating a built-in
+	// (e.g. ~/.netrc in both lists) produces only one finding.
+	allCredFiles := append(credentialFiles, s.ExtraCredentialFiles...)
+	seenPath := make(map[string]bool, len(allCredFiles))
+	for _, cf := range allCredFiles {
 		if homeDir == "" && len(cf.Path) > 0 && cf.Path[0] == '~' {
 			continue
 		}
 		expanded := filepath.Clean(expandHome(cf.Path, homeDir))
 		if seenPath[expanded] {
 			continue
-		}
-		seenPath[expanded] = true
-		if fsutil.Exists(expanded) {
-			findings = append(findings, models.Finding{
-				Scanner:     "api_keys",
-				Resource:    expanded, // path only, never file contents
-				Severity:    models.SeverityModerate,
-				Description: fmt.Sprintf("Credential file readable at %s.", expanded),
-			})
-		}
-	}
-
-	// Extra credential files from user config.
-	for _, cf := range s.ExtraCredentialFiles {
-		if homeDir == "" && len(cf.Path) > 0 && cf.Path[0] == '~' {
-			continue
-		}
-		expanded := filepath.Clean(expandHome(cf.Path, homeDir))
-		if seenPath[expanded] {
-			continue // already reported by built-in or earlier extra
 		}
 		seenPath[expanded] = true
 		if fsutil.Exists(expanded) {
