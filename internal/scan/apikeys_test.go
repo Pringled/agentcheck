@@ -3,6 +3,7 @@ package scan_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Pringled/agentcheck/internal/config"
@@ -307,4 +308,196 @@ func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 	result := s.Scan()
 
 	assertResource(t, result.Findings, tokenFile)
+}
+
+// ── Name-regex tests ──────────────────────────────────────────────────────────
+
+// TestAPIKeyScanner_NameRegex_ProviderKeyword verifies that an env var with a
+// provider keyword in its name (MY_OPENAI_KEY) is flagged even though it is not
+// in HighRiskEnvKeys.
+func TestAPIKeyScanner_NameRegex_ProviderKeyword(t *testing.T) {
+	t.Setenv("MY_OPENAI_KEY", "sk-something")
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "MY_OPENAI_KEY")
+}
+
+// TestAPIKeyScanner_NameRegex_GenericTerm verifies that an env var containing a
+// generic credential term (INTERNAL_API_KEY) is flagged.
+func TestAPIKeyScanner_NameRegex_GenericTerm(t *testing.T) {
+	t.Setenv("INTERNAL_API_KEY", "secret")
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "INTERNAL_API_KEY")
+}
+
+// TestAPIKeyScanner_NameRegex_NoDuplicateWithBuiltin verifies that a key already in
+// HighRiskEnvKeys (OPENAI_API_KEY) produces exactly ONE finding — scanEnvKeys() gets it
+// and scanNameRegex() skips it.
+func TestAPIKeyScanner_NameRegex_NoDuplicateWithBuiltin(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "sk-test")
+	// Clear all built-in keys except OPENAI_API_KEY.
+	for k := range scan.HighRiskEnvKeys {
+		if k != "OPENAI_API_KEY" {
+			t.Setenv(k, "")
+		}
+	}
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == "OPENAI_API_KEY" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for OPENAI_API_KEY, got %d", count)
+	}
+}
+
+// TestAPIKeyScanner_NameRegex_EmptyValueNotFlagged verifies that an env var whose
+// name matches but whose value is empty produces NO finding.
+func TestAPIKeyScanner_NameRegex_EmptyValueNotFlagged(t *testing.T) {
+	t.Setenv("MY_ANTHROPIC_TOKEN", "")
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	for _, f := range result.Findings {
+		if f.Resource == "MY_ANTHROPIC_TOKEN" {
+			t.Error("got unexpected finding for MY_ANTHROPIC_TOKEN with empty value")
+		}
+	}
+}
+
+// TestAPIKeyScanner_NameRegex_ValueNotInFindings verifies that the secret value set on
+// a name-matched env var does not appear in any field of any finding.
+func TestAPIKeyScanner_NameRegex_ValueNotInFindings(t *testing.T) {
+	const secret = "supersecretvalue"
+	t.Setenv("MY_SECRET_KEY", secret)
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertNoSecretValue(t, result.Findings, secret)
+}
+
+// ── Value-pattern tests ───────────────────────────────────────────────────────
+
+// TestAPIKeyScanner_ValuePattern_OpenAIProject verifies that a value matching the
+// OpenAI project key format (sk-proj- + 48 chars = 56 total) produces a finding
+// with the correct resource name and provider tag in the description.
+func TestAPIKeyScanner_ValuePattern_OpenAIProject(t *testing.T) {
+	value := "sk-proj-" + strings.Repeat("a", 48) // total 56 chars
+	t.Setenv("SOME_AI_CRED", value)
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "SOME_AI_CRED")
+	for _, f := range result.Findings {
+		if f.Resource == "SOME_AI_CRED" {
+			if !strings.Contains(f.Description, "OpenAI project") {
+				t.Errorf("expected description to contain %q, got %q", "OpenAI project", f.Description)
+			}
+		}
+	}
+	assertNoSecretValue(t, result.Findings, value)
+}
+
+// TestAPIKeyScanner_ValuePattern_HuggingFace verifies that a value matching the
+// HuggingFace token format (hf_ + 34 chars = 37 total) produces a correct finding.
+func TestAPIKeyScanner_ValuePattern_HuggingFace(t *testing.T) {
+	value := "hf_" + strings.Repeat("b", 34) // total 37 chars
+	// Use a variable name that does NOT match any nameRegex pattern so the finding
+	// comes from scanValuePatterns (and the HuggingFace provider tag is in the description).
+	t.Setenv("ML_MODEL_CRED", value)
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "ML_MODEL_CRED")
+	for _, f := range result.Findings {
+		if f.Resource == "ML_MODEL_CRED" {
+			if !strings.Contains(f.Description, "HuggingFace") {
+				t.Errorf("expected description to contain %q, got %q", "HuggingFace", f.Description)
+			}
+		}
+	}
+}
+
+// TestAPIKeyScanner_ValuePattern_GitHub_ClassicPAT verifies that a value matching the
+// GitHub classic PAT format (ghp_ + 36 chars = 40 total) produces a correct finding.
+func TestAPIKeyScanner_ValuePattern_GitHub_ClassicPAT(t *testing.T) {
+	value := "ghp_" + strings.Repeat("c", 36) // total 40 chars
+	t.Setenv("WORK_GH_TOKEN", value)
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	assertResource(t, result.Findings, "WORK_GH_TOKEN")
+	for _, f := range result.Findings {
+		if f.Resource == "WORK_GH_TOKEN" {
+			if !strings.Contains(f.Description, "GitHub") {
+				t.Errorf("expected description to contain %q, got %q", "GitHub", f.Description)
+			}
+		}
+	}
+}
+
+// TestAPIKeyScanner_ValuePattern_NoMatchWrongLength verifies that a value with the
+// right prefix but wrong length does NOT produce a finding.
+func TestAPIKeyScanner_ValuePattern_NoMatchWrongLength(t *testing.T) {
+	value := "sk-proj-" + strings.Repeat("x", 10) // total 18 chars, wrong length for any pattern
+	t.Setenv("SOME_KEY", value)
+	clearHighRiskEnv(t)
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	for _, f := range result.Findings {
+		if f.Resource == "SOME_KEY" {
+			t.Errorf("got unexpected finding for SOME_KEY with wrong-length value")
+		}
+	}
+}
+
+// TestAPIKeyScanner_ValuePattern_BuiltinSkipped verifies that a key in HighRiskEnvKeys
+// whose value also matches a value pattern produces exactly ONE finding (from scanEnvKeys,
+// not from scanValuePatterns which skips it).
+func TestAPIKeyScanner_ValuePattern_BuiltinSkipped(t *testing.T) {
+	value := "sk-proj-" + strings.Repeat("z", 48) // total 56 chars — matches OpenAI project pattern
+	t.Setenv("OPENAI_API_KEY", value)
+	// Clear all other built-in keys.
+	for k := range scan.HighRiskEnvKeys {
+		if k != "OPENAI_API_KEY" {
+			t.Setenv(k, "")
+		}
+	}
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	count := 0
+	for _, f := range result.Findings {
+		if f.Resource == "OPENAI_API_KEY" {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("expected exactly 1 finding for OPENAI_API_KEY, got %d", count)
+	}
 }
