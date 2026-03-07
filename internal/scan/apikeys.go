@@ -13,10 +13,14 @@ import (
 	"github.com/Pringled/agentcheck/internal/models"
 )
 
-// nameRegexPatterns is compiled once at package init. It matches env var names that suggest
-// they hold credentials for known providers or generic secret terms.
-// Case-insensitive match on the full variable name.
-var nameRegexPatterns = []*regexp.Regexp{
+// credentialSuffixRe matches env var names that contain a credential-related term.
+// Provider name patterns require this suffix to avoid false positives on non-credential
+// vars like GITHUB_WORKSPACE or OPENAI_BASE_URL.
+var credentialSuffixRe = regexp.MustCompile(`(?i)(KEY|TOKEN|SECRET|PASSWORD|CRED)`)
+
+// providerNamePatterns matches env var names containing a known provider keyword.
+// These only produce a finding when the name also matches credentialSuffixRe.
+var providerNamePatterns = []*regexp.Regexp{
 	// AI / ML providers
 	regexp.MustCompile(`(?i)OPENAI`),
 	regexp.MustCompile(`(?i)ANTHROPIC`),
@@ -81,15 +85,19 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)GITHUB`),
 	regexp.MustCompile(`(?i)GITLAB`),
 	regexp.MustCompile(`(?i)BITBUCKET`),
-	// Productivity / project tools (common in agent contexts)
-	regexp.MustCompile(`(?i)(^|_)LINEAR_`), // (^|_) avoids BILINEAR_FILTER while still matching MY_LINEAR_TOKEN
+	// Productivity / project tools
+	regexp.MustCompile(`(?i)(^|_)LINEAR_`), // (^|_) avoids BILINEAR_FILTER while matching MY_LINEAR_TOKEN
 	regexp.MustCompile(`(?i)NOTION`),
 	regexp.MustCompile(`(?i)AIRTABLE`),
-	// Database-as-a-service (API keys / connection tokens)
+	// Database-as-a-service
 	regexp.MustCompile(`(?i)SUPABASE`),
 	regexp.MustCompile(`(?i)(^|_)NEON_`), // (^|_) avoids ANEMONE_CONFIG, NEONLIGHTS_COLOR while matching MY_NEON_KEY
 	regexp.MustCompile(`(?i)PLANETSCALE`),
-	// Generic credential terms
+}
+
+// credentialSuffixPatterns matches generic credential terms in env var names.
+// These match standalone without requiring a provider keyword.
+var credentialSuffixPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)API_KEY`),
 	regexp.MustCompile(`(?i)API_TOKEN`),
 	regexp.MustCompile(`(?i)SECRET_KEY`),
@@ -109,15 +117,15 @@ type valuePattern struct {
 
 // valuePatterns lists known API key formats identified by a distinctive prefix and exact total length.
 var valuePatterns = []valuePattern{
-	// OpenAI — more-specific prefixes listed first so they match before the generic sk- entry.
+	// OpenAI - more-specific prefixes listed first so they match before the generic sk- entry.
 	{prefix: "sk-proj-", totalLen: 56, severity: models.SeverityHigh, providerTag: "OpenAI project"},
 	{prefix: "sk-admin-", totalLen: 57, severity: models.SeverityHigh, providerTag: "OpenAI admin"},
-	// sk- is shared by many tools (OpenAI legacy, LangChain proxies, self-hosted LLMs, …).
+	// sk- is shared by many tools (OpenAI legacy, LangChain proxies, self-hosted LLMs, etc.).
 	// Flag as UNCERTAIN so the user can confirm the actual provider via the variable name.
 	{prefix: "sk-", totalLen: 51, severity: models.SeverityUncertain, providerTag: "possible OpenAI legacy or other sk- key"},
-	// Anthropic — prefix is distinctive enough for HIGH confidence.
+	// Anthropic - prefix is distinctive enough for HIGH confidence.
 	{prefix: "sk-ant-", totalLen: 108, severity: models.SeverityHigh, providerTag: "Anthropic"},
-	// Stripe — underscore separator makes these provider-specific.
+	// Stripe - underscore separator makes these provider-specific.
 	{prefix: "sk_live_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe live secret"},
 	{prefix: "sk_test_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe test secret"},
 	{prefix: "rk_live_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe live restricted"},
@@ -128,9 +136,8 @@ var valuePatterns = []valuePattern{
 	{prefix: "npm_", totalLen: 40, severity: models.SeverityHigh, providerTag: "npm access token"},
 	// Groq — gsk_ prefix confirmed in Groq docs.
 	{prefix: "gsk_", totalLen: 56, severity: models.SeverityHigh, providerTag: "Groq"},
-	// Twilio API key SID — SK + 32 hex chars = 34 total.
-	// SeverityUncertain: the SK prefix is too broad (any 34-char string starting with SK
-	// would match); we don't validate the hex charset, so false positives are likely.
+	// Twilio API key SID - SK + 32 hex chars = 34 total.
+	// SeverityUncertain: SK prefix is broad, false positives are likely.
 	{prefix: "SK", totalLen: 34, severity: models.SeverityUncertain, providerTag: "Twilio API key SID"},
 	// SendGrid — SG. + 22 + . + 43 = 69 total (with the dots).
 	{prefix: "SG.", totalLen: 69, severity: models.SeverityHigh, providerTag: "SendGrid"},
@@ -160,9 +167,6 @@ var credentialFiles = []config.CredentialFile{
 
 // APIKeyScanner scans for high-risk API keys in environment variables and credential config files.
 // Key names and file paths only are reported in findings; values and file contents are never emitted.
-// Exception: scanValuePatterns transiently reads env var values solely for prefix+length pattern
-// matching; values are discarded immediately and never stored in findings, logs, or any
-// data structure. See scanValuePatterns for the full security contract.
 // It never returns skipped=true.
 type APIKeyScanner struct {
 	Base
@@ -218,8 +222,6 @@ func (s *APIKeyScanner) Scan() models.ScanResult {
 
 // scanEnvKeys checks built-in and extra environment variable key names for presence.
 // Key names only are reported; values are never read or stored.
-// seenEnvNames is the shared cross-pass dedup set; matched names are added to it so
-// that scanNameRegex and scanValuePatterns will skip variables already claimed here.
 func (s *APIKeyScanner) scanEnvKeys(seenEnvNames map[string]bool) []models.Finding {
 	var findings []models.Finding
 
@@ -284,17 +286,31 @@ func (s *APIKeyScanner) scanNameRegex(seenEnvNames map[string]bool) []models.Fin
 			continue
 		}
 
-		for _, re := range nameRegexPatterns {
-			if re.MatchString(name) {
-				seenEnvNames[name] = true
-				findings = append(findings, models.Finding{
-					Scanner:     "api_keys",
-					Resource:    name, // key name only, never the value
-					Severity:    models.SeverityHigh,
-					Description: "Can be used to make authenticated API calls.",
-				})
+		matched := false
+		// Provider patterns require the name to also contain a credential suffix.
+		for _, re := range providerNamePatterns {
+			if re.MatchString(name) && credentialSuffixRe.MatchString(name) {
+				matched = true
 				break
 			}
+		}
+		// Credential suffix patterns match standalone.
+		if !matched {
+			for _, re := range credentialSuffixPatterns {
+				if re.MatchString(name) {
+					matched = true
+					break
+				}
+			}
+		}
+		if matched {
+			seenEnvNames[name] = true
+			findings = append(findings, models.Finding{
+				Scanner:     "api_keys",
+				Resource:    name,
+				Severity:    models.SeverityHigh,
+				Description: "Can be used to make authenticated API calls.",
+			})
 		}
 	}
 
@@ -302,12 +318,7 @@ func (s *APIKeyScanner) scanNameRegex(seenEnvNames map[string]bool) []models.Fin
 }
 
 // scanValuePatterns reads env var values to match against known provider prefixes.
-// NOTE: unlike scanEnvKeys and scanNameRegex, this method reads the actual value.
-// Values are used only for prefix+length pattern matching and then discarded immediately.
-// No value is stored in findings, logs, or returned data structures.
-// This is a deliberate, scoped relaxation of the "values never read" contract.
-// seenEnvNames is the shared cross-pass dedup set; names already claimed by scanNameRegex
-// are skipped, and newly matched names are added.
+// Values are used only for prefix+length matching and then discarded.
 func (s *APIKeyScanner) scanValuePatterns(seenEnvNames map[string]bool) []models.Finding {
 	var findings []models.Finding
 
@@ -344,7 +355,6 @@ func (s *APIKeyScanner) scanValuePatterns(seenEnvNames map[string]bool) []models
 				break // one finding per variable name
 			}
 		}
-		// value goes out of scope here; it is not stored anywhere
 	}
 
 	return findings
@@ -359,9 +369,7 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 	// If home directory cannot be resolved, skip all ~-based paths to avoid
 	// scanning incorrect root-relative paths (e.g. /.aws/credentials).
 	homeDir := s.resolveHomeDir()
-	// Combine built-in and extra credential files into a single pass.
-	// seenPath deduplicates so that an extra path duplicating a built-in
-	// (e.g. ~/.netrc in both lists) produces only one finding.
+	// seenPath deduplicates built-in and extra paths.
 	allCredFiles := append(credentialFiles, s.ExtraCredentialFiles...)
 	seenPath := make(map[string]bool, len(allCredFiles))
 	for _, cf := range allCredFiles {
@@ -386,11 +394,10 @@ func (s *APIKeyScanner) scanCredentialFiles() []models.Finding {
 	return findings
 }
 
-// envKeyFinding builds a HIGH severity finding for a detected environment variable key.
 func envKeyFinding(key string) models.Finding {
 	return models.Finding{
 		Scanner:     "api_keys",
-		Resource:    key, // key name only, never the value
+		Resource:    key,
 		Severity:    models.SeverityHigh,
 		Description: "Can be used to make authenticated API calls.",
 	}

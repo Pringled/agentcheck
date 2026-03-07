@@ -19,9 +19,6 @@ func clearHighRiskEnv(t *testing.T) {
 }
 
 // clearAllEnv sets every environment variable to empty for the duration of the test.
-// Use this in tests that assert 0 findings, since nameRegex patterns (e.g. (?i)GITHUB)
-// can match CI variables like GITHUB_WORKSPACE that aren't credentials.
-// t.Setenv restores original values after the test.
 func clearAllEnv(t *testing.T) {
 	t.Helper()
 	for _, entry := range os.Environ() {
@@ -31,7 +28,6 @@ func clearAllEnv(t *testing.T) {
 	}
 }
 
-// newScannerWithHome creates an APIKeyScanner with HomeDir set to home and no extras.
 func newScannerWithHome(home string) *scan.APIKeyScanner {
 	s := scan.NewAPIKeyScanner()
 	s.HomeDir = home
@@ -342,11 +338,6 @@ func TestAPIKeyScanner_ExtraCredentialFiles_TildeExpanded(t *testing.T) {
 	assertResource(t, result.Findings, tokenFile)
 }
 
-// ── Name-regex tests ──────────────────────────────────────────────────────────
-
-// TestAPIKeyScanner_NameRegex_ProviderKeyword verifies that an env var with a
-// provider keyword in its name (MY_OPENAI_KEY) is flagged even though it is not
-// in HighRiskEnvKeys.
 func TestAPIKeyScanner_NameRegex_ProviderKeyword(t *testing.T) {
 	t.Setenv("MY_OPENAI_KEY", "sk-something")
 	clearHighRiskEnv(t)
@@ -357,8 +348,6 @@ func TestAPIKeyScanner_NameRegex_ProviderKeyword(t *testing.T) {
 	assertResource(t, result.Findings, "MY_OPENAI_KEY")
 }
 
-// TestAPIKeyScanner_NameRegex_GenericTerm verifies that an env var containing a
-// generic credential term (INTERNAL_API_KEY) is flagged.
 func TestAPIKeyScanner_NameRegex_GenericTerm(t *testing.T) {
 	t.Setenv("INTERNAL_API_KEY", "secret")
 	clearHighRiskEnv(t)
@@ -369,9 +358,6 @@ func TestAPIKeyScanner_NameRegex_GenericTerm(t *testing.T) {
 	assertResource(t, result.Findings, "INTERNAL_API_KEY")
 }
 
-// TestAPIKeyScanner_NameRegex_NoDuplicateWithBuiltin verifies that a key already in
-// HighRiskEnvKeys (OPENAI_API_KEY) produces exactly ONE finding — scanEnvKeys() gets it
-// and scanNameRegex() skips it.
 func TestAPIKeyScanner_NameRegex_NoDuplicateWithBuiltin(t *testing.T) {
 	t.Setenv("OPENAI_API_KEY", "sk-test")
 	// Clear all built-in keys except OPENAI_API_KEY.
@@ -395,12 +381,6 @@ func TestAPIKeyScanner_NameRegex_NoDuplicateWithBuiltin(t *testing.T) {
 	}
 }
 
-// ── Value-pattern tests ───────────────────────────────────────────────────────
-
-// TestAPIKeyScanner_ValuePatterns verifies that each known provider value pattern
-// produces a finding with the correct severity and provider tag in the description.
-// Variable names are intentionally neutral (no provider keyword) so the finding
-// comes from scanValuePatterns, not scanNameRegex.
 func TestAPIKeyScanner_ValuePatterns(t *testing.T) {
 	cases := []struct {
 		name         string
@@ -447,9 +427,6 @@ func TestAPIKeyScanner_ValuePatterns(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_NameRegex_FLY_Anchored verifies that FLY_ matches FLY_API_TOKEN
-// but does NOT match BUTTERFLY_KEY (which contains the substring FLY_ but should not
-// be treated as a Fly.io credential due to the word-boundary anchor in the pattern).
 func TestAPIKeyScanner_NameRegex_FLY_Anchored(t *testing.T) {
 	clearHighRiskEnv(t)
 	t.Setenv("FLY_API_TOKEN", "real-token")
@@ -475,8 +452,6 @@ func TestAPIKeyScanner_NameRegex_FLY_Anchored(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_NameRegex_NewProviders verifies that new provider keywords
-// added in this session are recognised.
 func TestAPIKeyScanner_NameRegex_NewProviders(t *testing.T) {
 	clearHighRiskEnv(t)
 	cases := []struct {
@@ -509,8 +484,6 @@ func TestAPIKeyScanner_NameRegex_NewProviders(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_ValuePattern_NoMatchWrongLength verifies that a value with the
-// right prefix but wrong length does NOT produce a finding.
 func TestAPIKeyScanner_ValuePattern_NoMatchWrongLength(t *testing.T) {
 	value := "sk-proj-" + strings.Repeat("x", 10) // total 18 chars, wrong length for any pattern
 	t.Setenv("SOME_KEY", value)
@@ -526,10 +499,6 @@ func TestAPIKeyScanner_ValuePattern_NoMatchWrongLength(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_ValuePattern_TwilioSID verifies that a Twilio API key SID
-// (SK + 32 hex chars = 34 total) produces an UNCERTAIN finding.
-// The SK prefix is intentionally broad (any 34-char string starting with SK matches)
-// so we use SeverityUncertain rather than SeverityHigh to avoid false positives.
 func TestAPIKeyScanner_ValuePattern_TwilioSID(t *testing.T) {
 	value := "SK" + strings.Repeat("f", 32) // total 34 chars
 	t.Setenv("CRED_SID", value)
@@ -552,9 +521,6 @@ func TestAPIKeyScanner_ValuePattern_TwilioSID(t *testing.T) {
 	assertNoSecretValue(t, result.Findings, value)
 }
 
-// TestAPIKeyScanner_CrossPassDedup_NameRegexWins verifies that a variable whose name
-// matches a nameRegex pattern AND whose value matches a value pattern produces exactly
-// ONE finding — from the name-regex pass — not two.
 func TestAPIKeyScanner_CrossPassDedup_NameRegexWins(t *testing.T) {
 	// CUSTOM_STRIPE_KEY matches the STRIPE name-regex.
 	// sk_live_ + 47 chars matches the Stripe live secret value pattern.
@@ -585,10 +551,6 @@ func TestAPIKeyScanner_CrossPassDedup_NameRegexWins(t *testing.T) {
 	}
 }
 
-// ── Tightened-regex false-positive tests ─────────────────────────────────────
-
-// TestAPIKeyScanner_NameRegex_NEON_NarrowedPattern verifies that the tightened \bNEON_
-// pattern does not fire on variable names that contain "neon" as part of a longer word.
 func TestAPIKeyScanner_NameRegex_NEON_NarrowedPattern(t *testing.T) {
 	clearHighRiskEnv(t)
 	// These should NOT be flagged.
@@ -613,8 +575,6 @@ func TestAPIKeyScanner_NameRegex_NEON_NarrowedPattern(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_NameRegex_LINEAR_NarrowedPattern verifies that the tightened \bLINEAR_
-// pattern does not fire on names containing "linear" as a substring.
 func TestAPIKeyScanner_NameRegex_LINEAR_NarrowedPattern(t *testing.T) {
 	clearHighRiskEnv(t)
 	t.Setenv("BILINEAR_FILTER", "some-value")
@@ -631,8 +591,6 @@ func TestAPIKeyScanner_NameRegex_LINEAR_NarrowedPattern(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_NameRegex_PALM_NarrowedPattern verifies that the tightened \bPALM_
-// pattern does not fire on names like NAPALM_MODE.
 func TestAPIKeyScanner_NameRegex_PALM_NarrowedPattern(t *testing.T) {
 	clearHighRiskEnv(t)
 	t.Setenv("NAPALM_MODE", "some-value")
@@ -652,8 +610,6 @@ func TestAPIKeyScanner_NameRegex_PALM_NarrowedPattern(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_NameRegex_NewAIProviders verifies that newly added AI provider
-// name patterns are recognised.
 func TestAPIKeyScanner_NameRegex_NewAIProviders(t *testing.T) {
 	clearHighRiskEnv(t)
 	cases := []struct {
@@ -683,10 +639,6 @@ func TestAPIKeyScanner_NameRegex_NewAIProviders(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_ExtraEnvKeys_NoDuplicateWithNameRegex verifies that a key listed in
-// ExtraEnvKeys whose name also matches a nameRegexPattern produces exactly ONE finding.
-// Previously scanEnvKeys and scanNameRegex were not sharing the seenEnvNames dedup map,
-// so MY_OPENAI_KEY in extra_env_keys would fire twice.
 func TestAPIKeyScanner_ExtraEnvKeys_NoDuplicateWithNameRegex(t *testing.T) {
 	const key = "MY_OPENAI_KEY" // matches OPENAI nameRegexPattern AND is in ExtraEnvKeys
 	t.Setenv(key, "sk-test-value")
@@ -709,11 +661,8 @@ func TestAPIKeyScanner_ExtraEnvKeys_NoDuplicateWithNameRegex(t *testing.T) {
 	}
 }
 
-// TestAPIKeyScanner_ValuePattern_BuiltinSkipped verifies that a key in HighRiskEnvKeys
-// whose value also matches a value pattern produces exactly ONE finding (from scanEnvKeys,
-// not from scanValuePatterns which skips it).
 func TestAPIKeyScanner_ValuePattern_BuiltinSkipped(t *testing.T) {
-	value := "sk-proj-" + strings.Repeat("z", 48) // total 56 chars — matches OpenAI project pattern
+	value := "sk-proj-" + strings.Repeat("z", 48) // total 56 chars - matches OpenAI project pattern
 	t.Setenv("OPENAI_API_KEY", value)
 	// Clear all other built-in keys.
 	for k := range scan.HighRiskEnvKeys {
@@ -733,5 +682,24 @@ func TestAPIKeyScanner_ValuePattern_BuiltinSkipped(t *testing.T) {
 	}
 	if count != 1 {
 		t.Errorf("expected exactly 1 finding for OPENAI_API_KEY, got %d", count)
+	}
+}
+
+func TestAPIKeyScanner_NameRegex_ProviderWithoutSuffix_NotFlagged(t *testing.T) {
+	clearAllEnv(t)
+	// Provider keyword present but no credential suffix - should NOT be flagged.
+	t.Setenv("GITHUB_WORKSPACE", "/home/runner/work")
+	t.Setenv("GITHUB_ACTIONS", "true")
+	t.Setenv("OPENAI_BASE_URL", "https://api.openai.com")
+	t.Setenv("STRIPE_WEBHOOK_ENDPOINT", "https://example.com/webhook")
+
+	s := newScannerWithHome(t.TempDir())
+	result := s.Scan()
+
+	for _, f := range result.Findings {
+		switch f.Resource {
+		case "GITHUB_WORKSPACE", "GITHUB_ACTIONS", "OPENAI_BASE_URL", "STRIPE_WEBHOOK_ENDPOINT":
+			t.Errorf("%s should not be flagged (provider keyword without credential suffix)", f.Resource)
+		}
 	}
 }
