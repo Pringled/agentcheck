@@ -246,6 +246,25 @@ func TestAPIKeyScanner_NoDuplicateFindings(t *testing.T) {
 				return tokenFile
 			},
 		},
+		{
+			name: "extra credential file duplicates built-in path",
+			makeScanner: func(home string) *scan.APIKeyScanner {
+				return &scan.APIKeyScanner{
+					HomeDir: home,
+					ExtraCredentialFiles: []config.CredentialFile{
+						{Path: "~/.netrc", Label: "netrc (duplicate of built-in)"},
+					},
+				}
+			},
+			setup: func(t *testing.T, home string) string {
+				netrcFile := filepath.Join(home, ".netrc")
+				if err := os.WriteFile(netrcFile, []byte("machine example.com"), 0o600); err != nil {
+					t.Fatalf("create .netrc: %v", err)
+				}
+				clearHighRiskEnv(t)
+				return netrcFile
+			},
+		},
 	}
 
 	for _, tc := range cases {
