@@ -17,7 +17,7 @@ import (
 // they hold credentials for known providers or generic secret terms.
 // Case-insensitive match on the full variable name.
 var nameRegexPatterns = []*regexp.Regexp{
-	// Provider keywords
+	// AI / ML providers
 	regexp.MustCompile(`(?i)OPENAI`),
 	regexp.MustCompile(`(?i)ANTHROPIC`),
 	regexp.MustCompile(`(?i)COHERE`),
@@ -30,28 +30,54 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)VOYAGE`),
 	regexp.MustCompile(`(?i)ELEVEN_LABS`),
 	regexp.MustCompile(`(?i)PINECONE`),
+	// Google AI (Gemini, Vertex AI, PaLM)
+	regexp.MustCompile(`(?i)GEMINI`),
+	regexp.MustCompile(`(?i)VERTEX`),
+	regexp.MustCompile(`(?i)PALM`),
+	// AWS AI
+	regexp.MustCompile(`(?i)BEDROCK`),
+	// Azure AI
+	regexp.MustCompile(`(?i)AZURE_OPENAI`),
+	regexp.MustCompile(`(?i)AZURE_COGNITIVE`),
+	// Payment providers
 	regexp.MustCompile(`(?i)STRIPE`),
 	regexp.MustCompile(`(?i)BRAINTREE`),
 	regexp.MustCompile(`(?i)PAYPAL`),
 	regexp.MustCompile(`(?i)SQUARE`),
+	// Communication / messaging
 	regexp.MustCompile(`(?i)TWILIO`),
 	regexp.MustCompile(`(?i)SENDGRID`),
 	regexp.MustCompile(`(?i)MAILGUN`),
+	regexp.MustCompile(`(?i)RESEND`),
+	regexp.MustCompile(`(?i)POSTMARK`),
+	regexp.MustCompile(`(?i)SPARKPOST`),
 	regexp.MustCompile(`(?i)SLACK`),
 	regexp.MustCompile(`(?i)DISCORD`),
+	// Auth / identity
 	regexp.MustCompile(`(?i)OKTA`),
 	regexp.MustCompile(`(?i)AUTH0`),
+	// Observability
 	regexp.MustCompile(`(?i)DATADOG`),
 	regexp.MustCompile(`(?i)SENTRY`),
+	// Cloud / hosting platforms
 	regexp.MustCompile(`(?i)VERCEL`),
 	regexp.MustCompile(`(?i)NETLIFY`),
 	regexp.MustCompile(`(?i)CLOUDFLARE`),
 	regexp.MustCompile(`(?i)HEROKU`),
 	regexp.MustCompile(`(?i)RAILWAY`),
-	regexp.MustCompile(`(?i)FLY`),
+	regexp.MustCompile(`(?i)\bFLY_`), // word boundary prevents false positives (BUTTERFLY_KEY)
+	// Source control
 	regexp.MustCompile(`(?i)GITHUB`),
 	regexp.MustCompile(`(?i)GITLAB`),
 	regexp.MustCompile(`(?i)BITBUCKET`),
+	// Productivity / project tools (common in agent contexts)
+	regexp.MustCompile(`(?i)LINEAR`),
+	regexp.MustCompile(`(?i)NOTION`),
+	regexp.MustCompile(`(?i)AIRTABLE`),
+	// Database-as-a-service (API keys / connection tokens)
+	regexp.MustCompile(`(?i)SUPABASE`),
+	regexp.MustCompile(`(?i)NEON`),
+	regexp.MustCompile(`(?i)PLANETSCALE`),
 	// Generic credential terms
 	regexp.MustCompile(`(?i)API_KEY`),
 	regexp.MustCompile(`(?i)API_TOKEN`),
@@ -66,21 +92,42 @@ var nameRegexPatterns = []*regexp.Regexp{
 type valuePattern struct {
 	prefix      string
 	totalLen    int
-	providerTag string // used to build description, e.g. "OpenAI project"
+	severity    models.Severity // HIGH for provider-specific prefixes; UNCERTAIN for ambiguous ones
+	providerTag string          // used to build description, e.g. "OpenAI project"
 }
 
-// valuePatterns is compiled (constructed) once at package init.
+// valuePatterns lists known API key formats identified by a distinctive prefix and exact total length.
 var valuePatterns = []valuePattern{
-	{prefix: "sk-", totalLen: 51, providerTag: "OpenAI legacy"},
-	{prefix: "sk-proj-", totalLen: 56, providerTag: "OpenAI project"},
-	{prefix: "sk-admin-", totalLen: 57, providerTag: "OpenAI admin"},
-	{prefix: "hf_", totalLen: 37, providerTag: "HuggingFace"},
-	{prefix: "ghp_", totalLen: 40, providerTag: "GitHub classic PAT"},
-	{prefix: "github_pat_", totalLen: 93, providerTag: "GitHub fine-grained PAT"},
-	{prefix: "gho_", totalLen: 40, providerTag: "GitHub OAuth token"},
-	{prefix: "ghu_", totalLen: 40, providerTag: "GitHub user token"},
-	{prefix: "ghs_", totalLen: 40, providerTag: "GitHub app installation token"},
-	{prefix: "ghr_", totalLen: 40, providerTag: "GitHub refresh token"},
+	// OpenAI — more-specific prefixes listed first so they match before the generic sk- entry.
+	{prefix: "sk-proj-", totalLen: 56, severity: models.SeverityHigh, providerTag: "OpenAI project"},
+	{prefix: "sk-admin-", totalLen: 57, severity: models.SeverityHigh, providerTag: "OpenAI admin"},
+	// sk- is shared by many tools (OpenAI legacy, LangChain proxies, self-hosted LLMs, …).
+	// Flag as UNCERTAIN so the user can confirm the actual provider via the variable name.
+	{prefix: "sk-", totalLen: 51, severity: models.SeverityUncertain, providerTag: "possible OpenAI legacy or other sk- key"},
+	// Anthropic — prefix is distinctive enough for HIGH confidence.
+	{prefix: "sk-ant-", totalLen: 108, severity: models.SeverityHigh, providerTag: "Anthropic"},
+	// Stripe — underscore separator makes these provider-specific.
+	{prefix: "sk_live_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe live secret"},
+	{prefix: "sk_test_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe test secret"},
+	{prefix: "rk_live_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe live restricted"},
+	{prefix: "rk_test_", totalLen: 55, severity: models.SeverityHigh, providerTag: "Stripe test restricted"},
+	// GitLab — glpat- + 20 random chars = 26 total.
+	{prefix: "glpat-", totalLen: 26, severity: models.SeverityHigh, providerTag: "GitLab personal access token"},
+	// npm granular access token — npm_ + 36 hex chars = 40 total.
+	{prefix: "npm_", totalLen: 40, severity: models.SeverityHigh, providerTag: "npm access token"},
+	// Groq — gsk_ prefix confirmed in Groq docs.
+	{prefix: "gsk_", totalLen: 56, severity: models.SeverityHigh, providerTag: "Groq"},
+	// SendGrid — SG. + 22 + . + 43 = 69 total (with the dots).
+	{prefix: "SG.", totalLen: 69, severity: models.SeverityHigh, providerTag: "SendGrid"},
+	// HuggingFace
+	{prefix: "hf_", totalLen: 37, severity: models.SeverityHigh, providerTag: "HuggingFace"},
+	// GitHub tokens — all provider-specific prefixes.
+	{prefix: "ghp_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub classic PAT"},
+	{prefix: "github_pat_", totalLen: 93, severity: models.SeverityHigh, providerTag: "GitHub fine-grained PAT"},
+	{prefix: "gho_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub OAuth token"},
+	{prefix: "ghu_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub user token"},
+	{prefix: "ghs_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub app installation token"},
+	{prefix: "ghr_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub refresh token"},
 }
 
 // credentialFiles is the list of credential files/dirs to check.
@@ -267,7 +314,7 @@ func (s *APIKeyScanner) scanValuePatterns() []models.Finding {
 				findings = append(findings, models.Finding{
 					Scanner:     "api_keys",
 					Resource:    name, // env var NAME, never the value
-					Severity:    models.SeverityHigh,
+					Severity:    p.severity,
 					Description: fmt.Sprintf("Value matches %s API key format.", p.providerTag),
 				})
 				break // one finding per variable name
