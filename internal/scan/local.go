@@ -10,6 +10,9 @@ import (
 	"github.com/Pringled/agentcheck/internal/models"
 )
 
+// K8SProdPatterns is the set of substrings that identify a Kubernetes context as production.
+var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
+
 // toolCheck specifies a simple binary-outcome CLI tool check.
 // A check runs cmd and produces:
 //   - confirmedFinding when rc == 0 (tool confirmed accessible/authenticated).
