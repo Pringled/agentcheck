@@ -156,18 +156,25 @@ var K8SProdPatterns = []string{"prod", "production", "prd", "live"}
 // only the key name is used.
 var HighRiskEnvKeys = map[string]bool{
 	// AI / ML inference
-	"OPENAI_API_KEY":      true,
-	"ANTHROPIC_API_KEY":   true,
-	"COHERE_API_KEY":      true,
-	"MISTRAL_API_KEY":     true,
-	"REPLICATE_API_KEY":   true,
-	"HUGGINGFACE_TOKEN":   true,
-	"HF_TOKEN":            true, // Hugging Face canonical short name (used by huggingface-hub)
-	"TOGETHER_API_KEY":    true,
-	"GROQ_API_KEY":        true,
-	"VOYAGE_API_KEY":      true,
-	"ELEVEN_LABS_API_KEY": true,
-	"PINECONE_API_KEY":    true,
+	"OPENAI_API_KEY":       true,
+	"ANTHROPIC_API_KEY":    true,
+	"COHERE_API_KEY":       true,
+	"MISTRAL_API_KEY":      true,
+	"REPLICATE_API_KEY":    true,
+	"HUGGINGFACE_TOKEN":    true,
+	"HF_TOKEN":             true, // Hugging Face canonical short name (used by huggingface-hub)
+	"TOGETHER_API_KEY":     true,
+	"GROQ_API_KEY":         true,
+	"VOYAGE_API_KEY":       true,
+	"ELEVEN_LABS_API_KEY":  true,
+	"PINECONE_API_KEY":     true,
+	"STABILITY_API_KEY":    true, // Stability AI — pay-per-image generation
+	"WANDB_API_KEY":        true, // Weights & Biases — model/experiment data
+	"TAVILY_API_KEY":       true, // Tavily search — widely used in LangChain/LangGraph agents
+	"LANGCHAIN_API_KEY":    true, // LangSmith tracing (LangChain ecosystem)
+	"AZURE_OPENAI_API_KEY": true, // Azure OpenAI — distinct from service principal creds
+	"FAL_KEY":              true, // fal.ai — GPU inference, financial risk
+	"NVIDIA_API_KEY":       true, // NVIDIA NIM — enterprise GPU inference
 
 	// Cloud: env-based credentials
 	"AWS_ACCESS_KEY_ID":              true,
@@ -178,44 +185,92 @@ var HighRiskEnvKeys = map[string]bool{
 	"AZURE_CLIENT_ID":                true,
 	"AZURE_TENANT_ID":                true,
 
+	// Secrets managers (key to all other secrets)
+	"VAULT_TOKEN":              true, // HashiCorp Vault — grants access to all managed secrets
+	"OP_SERVICE_ACCOUNT_TOKEN": true, // 1Password Connect service account
+	"OP_CONNECT_TOKEN":         true, // 1Password Connect API token
+	"INFISICAL_TOKEN":          true, // Infisical secrets manager
+
 	// Source control & CI/CD
 	"GITHUB_TOKEN":           true,
 	"GITLAB_TOKEN":           true,
 	"BITBUCKET_APP_PASSWORD": true,
 	"NPM_TOKEN":              true,
 	"PYPI_API_TOKEN":         true,
+	"CIRCLE_TOKEN":           true, // CircleCI — CI supply chain attack surface
 
 	// Payment
 	"STRIPE_SECRET_KEY":     true,
 	"BRAINTREE_PRIVATE_KEY": true,
 	"PAYPAL_CLIENT_SECRET":  true,
 	"SQUARE_ACCESS_TOKEN":   true,
+	"ADYEN_API_KEY":         true, // Adyen — enterprise e-commerce payments
+	"RAZORPAY_KEY_SECRET":   true, // Razorpay — dominant in South/SE Asia
+	"MOLLIE_API_KEY":        true, // Mollie — dominant in EU
+	"PADDLE_API_KEY":        true, // Paddle — SaaS billing
 
-	// Messaging & comms (can exfiltrate data at scale)
-	"TWILIO_AUTH_TOKEN": true,
-	"SENDGRID_API_KEY":  true,
-	"MAILGUN_API_KEY":   true,
-	"SLACK_BOT_TOKEN":   true,
-	"DISCORD_BOT_TOKEN": true,
+	// Messaging & comms (can exfiltrate data or send spam at scale)
+	"TWILIO_AUTH_TOKEN":  true,
+	"SENDGRID_API_KEY":   true,
+	"MAILGUN_API_KEY":    true,
+	"SLACK_BOT_TOKEN":    true,
+	"DISCORD_BOT_TOKEN":  true,
+	"VONAGE_API_SECRET":  true, // Vonage/Nexmo — SMS/voice telephony
+	"KLAVIYO_API_KEY":    true, // Klaviyo — e-commerce email, customer PII
+	"MAILCHIMP_API_KEY":  true, // Mailchimp — customer lists, PII
+	"CUSTOMERIO_API_KEY": true, // Customer.io — behavioral marketing, PII
+	"BREVO_API_KEY":      true, // Brevo (Sendinblue) — EU email, PII
 
 	// Identity & auth
 	"OKTA_API_TOKEN":      true,
 	"AUTH0_CLIENT_SECRET": true,
+	"CLERK_SECRET_KEY":    true, // Clerk — popular Next.js auth, auth bypass risk
+	"WORKOS_API_KEY":      true, // WorkOS — enterprise SSO
 
-	// Observability & infra
-	"DATADOG_API_KEY":      true,
-	"SENTRY_AUTH_TOKEN":    true,
-	"VERCEL_TOKEN":         true,
-	"NETLIFY_AUTH_TOKEN":   true,
-	"CLOUDFLARE_API_TOKEN": true,
-	"HEROKU_API_KEY":       true,
-	"RAILWAY_TOKEN":        true,
-	"FLY_API_TOKEN":        true,
+	// Observability
+	"DATADOG_API_KEY":       true,
+	"SENTRY_AUTH_TOKEN":     true,
+	"NEW_RELIC_LICENSE_KEY": true, // New Relic — APM data, log exfil
+	"NEW_RELIC_API_KEY":     true, // New Relic user/account API key
+	"GRAFANA_API_KEY":       true, // Grafana Cloud
+	"GRAFANA_TOKEN":         true, // Grafana Cloud access policy token
+	"HONEYCOMB_API_KEY":     true, // Honeycomb — trace data
+
+	// Cloud / hosting / IaC
+	"VERCEL_TOKEN":          true,
+	"NETLIFY_AUTH_TOKEN":    true,
+	"CLOUDFLARE_API_TOKEN":  true,
+	"HEROKU_API_KEY":        true,
+	"RAILWAY_TOKEN":         true,
+	"FLY_API_TOKEN":         true,
+	"DIGITALOCEAN_TOKEN":    true, // DigitalOcean — full infra control
+	"DO_API_TOKEN":          true, // DigitalOcean alternative env var name
+	"LINODE_TOKEN":          true, // Linode/Akamai — full infra control
+	"RENDER_API_KEY":        true, // Render — deploy platform access
+	"PULUMI_ACCESS_TOKEN":   true, // Pulumi — IaC state = all infra secrets
+	"TFE_TOKEN":             true, // Terraform Cloud — IaC state
+	"CLOUDINARY_API_SECRET": true, // Cloudinary — media storage
 
 	// Databases (connection strings often embed credentials)
-	"DATABASE_URL": true,
-	"MONGODB_URI":  true,
-	"REDIS_URL":    true,
+	"DATABASE_URL":              true,
+	"MONGODB_URI":               true,
+	"REDIS_URL":                 true,
+	"MONGODB_ATLAS_PRIVATE_KEY": true, // MongoDB Atlas admin API (separate from connection string)
+	"TURSO_AUTH_TOKEN":          true, // Turso — SQLite-at-edge DB access
+	"UPSTASH_REDIS_REST_TOKEN":  true, // Upstash — serverless Redis/Kafka
+	"ELASTIC_API_KEY":           true, // Elasticsearch — data exfil risk
+	"ELASTIC_CLOUD_API_KEY":     true, // Elastic Cloud management API
+
+	// CRM / e-commerce / dev tools
+	"ATLASSIAN_API_TOKEN":      true, // Atlassian/Jira — project data, PII
+	"JIRA_API_TOKEN":           true, // Jira alternative env var
+	"HUBSPOT_ACCESS_TOKEN":     true, // HubSpot CRM — customer PII + sales data
+	"SALESFORCE_CLIENT_SECRET": true, // Salesforce — enterprise CRM
+	"SHOPIFY_API_SECRET_KEY":   true, // Shopify — store orders, customer PII
+	"ZENDESK_API_TOKEN":        true, // Zendesk — customer support PII
+	"INTERCOM_ACCESS_TOKEN":    true, // Intercom — customer chat PII
+	"SEGMENT_WRITE_KEY":        true, // Segment — all customer behavioral events
+	"ALGOLIA_API_KEY":          true, // Algolia — search index admin access
 }
 
 // Summarise computes a Summary from a slice of ScanResults.

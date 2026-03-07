@@ -43,8 +43,15 @@ var providerNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)ASSEMBLYAI`),
 	regexp.MustCompile(`(?i)AI21`),
 	regexp.MustCompile(`(?i)NVIDIA_NIM`),
+	regexp.MustCompile(`(?i)STABILITY`), // Stability AI — image generation
+	regexp.MustCompile(`(?i)WANDB`),     // Weights & Biases — ML experiment tracking
+	regexp.MustCompile(`(?i)TAVILY`),    // Tavily — AI search, common in agents
+	regexp.MustCompile(`(?i)LANGCHAIN`), // LangSmith (LangChain tracing)
+	regexp.MustCompile(`(?i)(^|_)FAL_`), // fal.ai — (^|_) anchor avoids mid-word false positives
 	// Secrets managers
 	regexp.MustCompile(`(?i)DOPPLER`),
+	regexp.MustCompile(`(?i)VAULT`),     // HashiCorp Vault
+	regexp.MustCompile(`(?i)INFISICAL`), // Infisical secrets manager
 	// Google AI (Gemini, Vertex AI, PaLM)
 	regexp.MustCompile(`(?i)GEMINI`),
 	regexp.MustCompile(`(?i)VERTEX`),
@@ -59,6 +66,10 @@ var providerNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)BRAINTREE`),
 	regexp.MustCompile(`(?i)PAYPAL`),
 	regexp.MustCompile(`(?i)SQUARE`),
+	regexp.MustCompile(`(?i)ADYEN`),    // Adyen — enterprise payments
+	regexp.MustCompile(`(?i)RAZORPAY`), // Razorpay — dominant in South/SE Asia
+	regexp.MustCompile(`(?i)MOLLIE`),   // Mollie — dominant in EU
+	regexp.MustCompile(`(?i)PADDLE`),   // Paddle — SaaS subscription billing
 	// Communication / messaging
 	regexp.MustCompile(`(?i)TWILIO`),
 	regexp.MustCompile(`(?i)SENDGRID`),
@@ -68,31 +79,59 @@ var providerNamePatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)SPARKPOST`),
 	regexp.MustCompile(`(?i)SLACK`),
 	regexp.MustCompile(`(?i)DISCORD`),
+	regexp.MustCompile(`(?i)VONAGE`),     // Vonage/Nexmo — SMS/voice
+	regexp.MustCompile(`(?i)KLAVIYO`),    // Klaviyo — e-commerce email
+	regexp.MustCompile(`(?i)MAILCHIMP`),  // Mailchimp — customer lists
+	regexp.MustCompile(`(?i)CUSTOMERIO`), // Customer.io — behavioral marketing
+	regexp.MustCompile(`(?i)BREVO`),      // Brevo/Sendinblue — EU email
 	// Auth / identity
 	regexp.MustCompile(`(?i)OKTA`),
 	regexp.MustCompile(`(?i)AUTH0`),
+	regexp.MustCompile(`(?i)CLERK`),  // Clerk — popular Next.js auth
+	regexp.MustCompile(`(?i)WORKOS`), // WorkOS — enterprise SSO
 	// Observability
 	regexp.MustCompile(`(?i)DATADOG`),
 	regexp.MustCompile(`(?i)SENTRY`),
+	regexp.MustCompile(`(?i)NEW_RELIC`), // New Relic — APM/log exfil
+	regexp.MustCompile(`(?i)GRAFANA`),   // Grafana Cloud
+	regexp.MustCompile(`(?i)HONEYCOMB`), // Honeycomb — observability
 	// Cloud / hosting platforms
 	regexp.MustCompile(`(?i)VERCEL`),
 	regexp.MustCompile(`(?i)NETLIFY`),
 	regexp.MustCompile(`(?i)CLOUDFLARE`),
 	regexp.MustCompile(`(?i)HEROKU`),
 	regexp.MustCompile(`(?i)RAILWAY`),
-	regexp.MustCompile(`(?i)(^|_)FLY_`), // (^|_) anchor avoids mid-word false positives
+	regexp.MustCompile(`(?i)(^|_)FLY_`),    // (^|_) anchor avoids mid-word false positives
+	regexp.MustCompile(`(?i)DIGITALOCEAN`), // DigitalOcean — full infra control
+	regexp.MustCompile(`(?i)LINODE`),       // Linode/Akamai — full infra control
+	regexp.MustCompile(`(?i)RENDER`),       // Render — deploy platform
+	regexp.MustCompile(`(?i)PULUMI`),       // Pulumi — IaC state
+	regexp.MustCompile(`(?i)CLOUDINARY`),   // Cloudinary — media storage
 	// Source control
 	regexp.MustCompile(`(?i)GITHUB`),
 	regexp.MustCompile(`(?i)GITLAB`),
 	regexp.MustCompile(`(?i)BITBUCKET`),
+	regexp.MustCompile(`(?i)CIRCLECI`), // CircleCI — CI supply chain
 	// Productivity / project tools
 	regexp.MustCompile(`(?i)(^|_)LINEAR_`), // (^|_) anchor avoids mid-word false positives
 	regexp.MustCompile(`(?i)NOTION`),
 	regexp.MustCompile(`(?i)AIRTABLE`),
+	regexp.MustCompile(`(?i)ATLASSIAN`),  // Atlassian/Jira — project data, PII
+	regexp.MustCompile(`(?i)JIRA`),       // Jira
+	regexp.MustCompile(`(?i)ZENDESK`),    // Zendesk — customer support PII
+	regexp.MustCompile(`(?i)INTERCOM`),   // Intercom — customer chat PII
+	regexp.MustCompile(`(?i)HUBSPOT`),    // HubSpot CRM — customer PII
+	regexp.MustCompile(`(?i)SALESFORCE`), // Salesforce — enterprise CRM
+	regexp.MustCompile(`(?i)SHOPIFY`),    // Shopify — store orders, customer data
+	regexp.MustCompile(`(?i)SEGMENT`),    // Segment — all customer behavioral events
+	regexp.MustCompile(`(?i)ALGOLIA`),    // Algolia — search index admin
 	// Database-as-a-service
 	regexp.MustCompile(`(?i)SUPABASE`),
 	regexp.MustCompile(`(?i)(^|_)NEON_`), // (^|_) anchor avoids mid-word false positives
 	regexp.MustCompile(`(?i)PLANETSCALE`),
+	regexp.MustCompile(`(?i)TURSO`),   // Turso — SQLite-at-edge
+	regexp.MustCompile(`(?i)UPSTASH`), // Upstash — serverless Redis/Kafka
+	regexp.MustCompile(`(?i)ELASTIC`), // Elasticsearch/Elastic Cloud
 }
 
 // credentialSuffixPatterns matches generic credential terms in env var names.
@@ -150,6 +189,11 @@ var valuePatterns = []valuePattern{
 	{prefix: "ghu_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub user token"},
 	{prefix: "ghs_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub app installation token"},
 	{prefix: "ghr_", totalLen: 40, severity: models.SeverityHigh, providerTag: "GitHub refresh token"},
+	// Tavily — tvly- prefix + 40 chars = 45 total.
+	{prefix: "tvly-", totalLen: 45, severity: models.SeverityHigh, providerTag: "Tavily search"},
+	// LangSmith — lsv2_pt_ (personal access) or lsv2_sk_ (service key) prefix + 40 chars.
+	{prefix: "lsv2_pt_", totalLen: 48, severity: models.SeverityHigh, providerTag: "LangSmith API key"},
+	{prefix: "lsv2_sk_", totalLen: 48, severity: models.SeverityHigh, providerTag: "LangSmith service key"},
 }
 
 // credentialFiles is the list of credential files/dirs to check.

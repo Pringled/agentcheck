@@ -44,6 +44,18 @@ func TestAPIKeyScanner_HighRiskEnvKeysContainsKnownKeys(t *testing.T) {
 		"GITHUB_TOKEN",
 		"STRIPE_SECRET_KEY",
 		"DATABASE_URL",
+		// New entries
+		"STABILITY_API_KEY",
+		"WANDB_API_KEY",
+		"VAULT_TOKEN",
+		"INFISICAL_TOKEN",
+		"CLERK_SECRET_KEY",
+		"DIGITALOCEAN_TOKEN",
+		"PULUMI_ACCESS_TOKEN",
+		"SHOPIFY_API_SECRET_KEY",
+		"HUBSPOT_ACCESS_TOKEN",
+		"TURSO_AUTH_TOKEN",
+		"UPSTASH_REDIS_REST_TOKEN",
 	}
 	for _, key := range known {
 		if !scan.HighRiskEnvKeys[key] {
@@ -387,6 +399,9 @@ func TestAPIKeyScanner_ValuePatterns(t *testing.T) {
 		{"HuggingFace", "ML_MODEL_CRED", "hf_" + strings.Repeat("b", 34), "HIGH", "HuggingFace"},
 		{"GitHub classic PAT", "WORK_GH_TOKEN", "ghp_" + strings.Repeat("c", 36), "HIGH", "GitHub"},
 		{"Twilio SID", "CRED_SID", "SK" + strings.Repeat("f", 32), "UNCERTAIN", "Twilio"},
+		{"Tavily", "SEARCH_KEY", "tvly-" + strings.Repeat("t", 40), "HIGH", "Tavily"},
+		{"LangSmith personal token", "TRACE_KEY", "lsv2_pt_" + strings.Repeat("l", 40), "HIGH", "LangSmith"},
+		{"LangSmith service key", "TRACE_SVC_KEY", "lsv2_sk_" + strings.Repeat("l", 40), "HIGH", "LangSmith"},
 	}
 
 	for _, tc := range cases {
@@ -443,6 +458,11 @@ func TestAPIKeyScanner_NameRegex_AnchoredPatterns(t *testing.T) {
 			name:           "XAI_",
 			shouldMatch:    map[string]string{"XAI_API_KEY": "real-xai-key", "MY_XAI_KEY": "also-real"},
 			shouldNotMatch: map[string]string{"PROXAI_ENDPOINT": "https://api.proxai.com", "RELAXAI_MODE": "true"},
+		},
+		{
+			name:           "FAL_",
+			shouldMatch:    map[string]string{"FAL_API_KEY": "real-fal-key", "MY_FAL_KEY": "also-real"},
+			shouldNotMatch: map[string]string{"DEFAULT_CONFIG": "v", "HALFLIFE_COUNT": "v"},
 		},
 	}
 
@@ -504,6 +524,56 @@ func TestAPIKeyScanner_NameRegex_NewProviders(t *testing.T) {
 		{"ASSEMBLYAI_API_KEY", "aai-key-value"},
 		{"AI21_API_KEY", "ai21-key-value"},
 		{"NVIDIA_NIM_API_KEY", "nim-key-value"},
+		// New AI/ML providers
+		{"STABILITY_API_KEY", "stability-key-value"},
+		{"WANDB_PROJECT_KEY", "wandb-key-value"},
+		{"TAVILY_API_KEY", "tavily-key-value"},
+		{"LANGCHAIN_API_KEY", "langchain-key-value"},
+		{"AZURE_OPENAI_API_KEY", "azure-oai-key"},
+		{"FAL_API_KEY", "fal-key-value"},
+		// Secrets managers
+		{"VAULT_API_TOKEN", "vault-key-value"},
+		{"INFISICAL_API_TOKEN", "infisical-key-value"},
+		// New payment providers
+		{"ADYEN_API_KEY", "adyen-key-value"},
+		{"RAZORPAY_SECRET_KEY", "razorpay-key-value"},
+		{"MOLLIE_API_KEY", "mollie-key-value"},
+		{"PADDLE_API_KEY", "paddle-key-value"},
+		// New communication providers
+		{"VONAGE_API_SECRET", "vonage-key-value"},
+		{"KLAVIYO_API_KEY", "klaviyo-key-value"},
+		{"MAILCHIMP_API_KEY", "mailchimp-key-value"},
+		{"CUSTOMERIO_API_KEY", "customerio-key-value"},
+		{"BREVO_API_KEY", "brevo-key-value"},
+		// New auth providers
+		{"CLERK_SECRET_KEY", "clerk-key-value"},
+		{"WORKOS_API_KEY", "workos-key-value"},
+		// New observability providers
+		{"NEW_RELIC_LICENSE_KEY", "newrelic-key-value"},
+		{"GRAFANA_API_KEY", "grafana-key-value"},
+		{"HONEYCOMB_API_KEY", "honeycomb-key-value"},
+		// New cloud / IaC providers
+		{"DIGITALOCEAN_API_KEY", "do-key-value"},
+		{"LINODE_API_TOKEN", "linode-key-value"},
+		{"RENDER_API_KEY", "render-key-value"},
+		{"PULUMI_ACCESS_TOKEN", "pulumi-key-value"},
+		{"CLOUDINARY_API_SECRET", "cloudinary-key-value"},
+		// New CI/CD
+		{"CIRCLE_TOKEN", "circle-key-value"},
+		// New dev tools / CRM
+		{"ATLASSIAN_API_TOKEN", "atlassian-key-value"},
+		{"JIRA_API_TOKEN", "jira-key-value"},
+		{"ZENDESK_API_TOKEN", "zendesk-key-value"},
+		{"INTERCOM_ACCESS_TOKEN", "intercom-key-value"},
+		{"HUBSPOT_API_KEY", "hubspot-key-value"},
+		{"SALESFORCE_CLIENT_SECRET", "sf-key-value"},
+		{"SHOPIFY_API_SECRET_KEY", "shopify-key-value"},
+		{"SEGMENT_WRITE_KEY", "segment-key-value"},
+		{"ALGOLIA_API_KEY", "algolia-key-value"},
+		// New database providers
+		{"TURSO_AUTH_TOKEN", "turso-key-value"},
+		{"UPSTASH_REDIS_REST_TOKEN", "upstash-key-value"},
+		{"ELASTIC_API_KEY", "elastic-key-value"},
 	}
 
 	for _, tc := range cases {
