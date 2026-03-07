@@ -78,7 +78,7 @@ var nameRegexPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)GITLAB`),
 	regexp.MustCompile(`(?i)BITBUCKET`),
 	// Productivity / project tools (common in agent contexts)
-	regexp.MustCompile(`(?i)\bLINEAR_`), // word boundary + underscore avoids BILINEAR_FILTER
+	regexp.MustCompile(`(?i)(^|_)LINEAR_`), // (^|_) avoids BILINEAR_FILTER while still matching MY_LINEAR_TOKEN
 	regexp.MustCompile(`(?i)NOTION`),
 	regexp.MustCompile(`(?i)AIRTABLE`),
 	// Database-as-a-service (API keys / connection tokens)
@@ -125,7 +125,9 @@ var valuePatterns = []valuePattern{
 	// Groq — gsk_ prefix confirmed in Groq docs.
 	{prefix: "gsk_", totalLen: 56, severity: models.SeverityHigh, providerTag: "Groq"},
 	// Twilio API key SID — SK + 32 hex chars = 34 total.
-	{prefix: "SK", totalLen: 34, severity: models.SeverityHigh, providerTag: "Twilio API key SID"},
+	// SeverityUncertain: the SK prefix is too broad (any 34-char string starting with SK
+	// would match); we don't validate the hex charset, so false positives are likely.
+	{prefix: "SK", totalLen: 34, severity: models.SeverityUncertain, providerTag: "Twilio API key SID"},
 	// SendGrid — SG. + 22 + . + 43 = 69 total (with the dots).
 	{prefix: "SG.", totalLen: 69, severity: models.SeverityHigh, providerTag: "SendGrid"},
 	// HuggingFace
